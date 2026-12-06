@@ -9,10 +9,7 @@ class SoundManager {
   factory SoundManager() => _instance;
   SoundManager._internal();
 
-  bool _enabled = true;
-
-  bool get enabled => _enabled;
-  set enabled(bool value) => _enabled = value;
+  bool enabled = true;
 
   /// Play a success/completion notification sound
   Future<void> playDone() async {

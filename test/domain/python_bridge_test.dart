@@ -4,6 +4,8 @@
 // Tests for: PythonConfig, ProcessResult, PythonProcessor
 
 import 'dart:convert';
+import 'dart:io';
+
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -24,11 +26,16 @@ void main() {
       final result = ProcessResult.failure(errorMessage: 'Python not found');
       expect(result.success, isFalse);
       expect(result.errorMessage, equals('Python not found'));
-      expect(result.outputDirectory, isNull);
+      expect(result.outputDirectory, isEmpty);
     });
 
-    test('hasValidOutput is true when outputDirectory is not empty', () {
-      final result = ProcessResult.success(outputPath: '/some/path');
+    test('hasValidOutput is true when the output directory has files', () {
+      final dir = Directory.systemTemp.createTempSync('vd_process_result_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      File('${dir.path}${Platform.pathSeparator}film.png')
+          .writeAsBytesSync(const <int>[0]);
+
+      final result = ProcessResult.success(outputPath: dir.path);
       expect(result.hasValidOutput, isTrue);
     });
 
@@ -40,8 +47,8 @@ void main() {
     test('toString includes success status', () {
       final r1 = ProcessResult.success(outputPath: '/tmp');
       final r2 = ProcessResult.failure(errorMessage: 'failed');
-      expect(r1.toString(), contains('success'));
-      expect(r2.toString(), contains('failed'));
+      expect(r1.toString(), contains('success: true'));
+      expect(r2.toString(), contains('success: false'));
     });
   });
 

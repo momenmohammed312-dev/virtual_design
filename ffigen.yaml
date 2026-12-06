@@ -1,0 +1,28 @@
+# Generates Dart FFI bindings from the stable C ABI header.
+#
+# The header is the single source of truth. Run:
+#   dart run ffigen --config ffigen.yaml
+#
+# Requires libclang (LLVM). Until LLVM is installed, the checked-in
+# lib/core/native/prepress_core_bindings.dart is a hand-written mirror of the
+# header. Regenerating it with ffigen is a reviewed change: keep the wrapper
+# in lib/core/native/prepress_core.dart compiling.
+
+name: PrepressCoreBindings
+description: Bindings for native/prepress_core/include/prepress_c_api.h (ABI v2).
+
+output: 'lib/core/native/prepress_core_bindings.dart'
+
+headers:
+  entry-points:
+    - 'native/prepress_core/include/prepress_c_api.h'
+  include-directives:
+    - '**prepress_c_api.h'
+
+functions:
+  include:
+    - 'pp_.*'
+
+comments:
+  style: any
+  length: full

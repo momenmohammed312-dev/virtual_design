@@ -15,6 +15,9 @@ dependencies:
   flutter_localizations:
     sdk: flutter
 
+  # ── Native FFI (PrepressCore C ABI v2) ────────────────
+  ffi: ^2.1.0                        # Dart FFI helpers (Utf8, calloc)
+
   # ── State Management ──────────────────────────────────
   get: ^4.6.6                        # Moved from dev_dependencies
   http: ^0.13.5
@@ -58,6 +61,7 @@ dev_dependencies:
   flutter_lints: ^5.0.0
   build_runner: ^2.4.11              # Code generation
   hive_generator: ^2.0.1             # Hive adapters
+  ffigen: ^13.0.0                    # Bindings from prepress_c_api.h (needs libclang)
 
 flutter:
   uses-material-design: true

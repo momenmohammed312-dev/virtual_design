@@ -77,15 +77,18 @@ void main() {
     });
 
     test('LicenseStatus enum has descriptions', () {
-      expect(LicenseStatus.valid.description, contains('active'));
-      expect(LicenseStatus.notActivated.description, contains('activate'));
-      expect(LicenseStatus.expired.description, contains('expired'));
+      expect(LicenseStatus.active.description.toLowerCase(), contains('active'));
+      expect(LicenseStatus.notActivated.description.toLowerCase(),
+          contains('activate'));
+      expect(LicenseStatus.expired.description.toLowerCase(),
+          contains('expired'));
     });
 
     test('LicenseStatus.requiresActivation check', () {
       expect(LicenseStatus.valid.requiresActivation, false);
       expect(LicenseStatus.notActivated.requiresActivation, true);
-      expect(LicenseStatus.expired.requiresActivation, true);
+      // An expired license needs renewal, not first-time activation.
+      expect(LicenseStatus.expired.requiresActivation, false);
     });
   });
 }

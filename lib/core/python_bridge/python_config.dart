@@ -271,10 +271,6 @@ print(f"MISSING:{','.join(missing)}")
     debugPrint('[PythonConfig] WARN: using fallback path: $fallback');
     return fallback;
   }
-
-  bool _isDebugMode() {
-    return kDebugMode;
-  }
 }
 
 /// نتيجة التهيئة
