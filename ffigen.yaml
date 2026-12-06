@@ -3,15 +3,20 @@
 # The header is the single source of truth. Run:
 #   dart run ffigen --config ffigen.yaml
 #
-# Requires libclang (LLVM). Until LLVM is installed, the checked-in
-# lib/core/native/prepress_core_bindings.dart is a hand-written mirror of the
-# header. Regenerating it with ffigen is a reviewed change: keep the wrapper
-# in lib/core/native/prepress_core.dart compiling.
+# Requires libclang (LLVM). Provision it without admin rights with:
+#   powershell -ExecutionPolicy Bypass -File tool/setup_llvm.ps1
+#
+# The checked-in bindings are generated from this header. Regenerating them is
+# a reviewed change: keep the wrapper in lib/core/native/prepress_core.dart
+# compiling and rerun the FFI smoke test.
 
 name: PrepressCoreBindings
 description: Bindings for native/prepress_core/include/prepress_c_api.h (ABI v2).
 
 output: 'lib/core/native/prepress_core_bindings.dart'
+
+llvm-path:
+  - '.tooling/llvm'
 
 headers:
   entry-points:
@@ -22,6 +27,12 @@ headers:
 functions:
   include:
     - 'pp_.*'
+
+# The header returns PPStatus (a C enum) from every operation. MSVC and the
+# supported compilers use a 32-bit int for these values, and ffigen's generated
+# PPStatus.fromValue() mirrors that. The ABI check in the FFI smoke test guards
+# against drift.
+silence-enum-warning: true
 
 comments:
   style: any

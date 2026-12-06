@@ -45,6 +45,20 @@ native/prepress_core/build/
 
 > `build/` مستبعد من Git. لا ترفع أي DLL أو LIB أو PDB.
 
+### توليد ربط Dart (ffigen)
+
+`lib/core/native/prepress_core_bindings.dart` **مولّد آلياً** من الهيدر، ولا يُحرَّر يدوياً:
+
+```powershell
+# مرة واحدة: تنزيل libclang المحمول إلى .tooling/llvm (بدون صلاحيات مدير)
+powershell -ExecutionPolicy Bypass -File tool/setup_llvm.ps1
+
+# بعد أي تعديل على prepress_c_api.h
+dart run ffigen --config ffigen.yaml
+```
+
+`.tooling/` مستبعد من Git، وحزمة `libclang` أداة بناء فقط (Apache-2.0 WITH LLVM-exception) ولا تُشحن مع المنتج.
+
 ---
 
 ## 3. الهيكل

@@ -133,11 +133,12 @@ final class PrepressCore {
     required int maxThreads,
     required int ramBudgetBytes,
   }) {
-    final out = calloc<ffi.Pointer<ffi.Void>>();
+    final out = calloc<PPEngineHandle>();
     try {
-      final status = _bindings.pp_engine_create(maxThreads, ramBudgetBytes, out);
-      if (status != PrepressStatus.ok) {
-        throw _failure('pp_engine_create', status);
+      final status =
+          _bindings.pp_engine_create(maxThreads, ramBudgetBytes, out);
+      if (status != PPStatus.PP_OK) {
+        throw _failure('pp_engine_create', status.value);
       }
       final handle = out.value;
       if (handle == ffi.nullptr) {
@@ -156,8 +157,8 @@ final class PrepressCore {
   PrepressCoreException _failure(String operation, int status) =>
       PrepressCoreException(operation, status, lastError);
 
-  static String _readString(ffi.Pointer<Utf8> pointer) =>
-      pointer == ffi.nullptr ? '' : pointer.toDartString();
+  static String _readString(ffi.Pointer<ffi.Char> pointer) =>
+      pointer == ffi.nullptr ? '' : pointer.cast<Utf8>().toDartString();
 
   static String _resolveLibraryPath() {
     final override = Platform.environment[libraryPathEnvironmentVariable];
@@ -212,7 +213,7 @@ final class PrepressEngine {
   PrepressEngine._(this._core, this._handle);
 
   final PrepressCore _core;
-  ffi.Pointer<ffi.Void> _handle;
+  PPEngineHandle _handle;
   bool _disposed = false;
 
   bool get isDisposed => _disposed;
@@ -223,11 +224,11 @@ final class PrepressEngine {
       throw StateError('Cannot create a project on a disposed engine.');
     }
 
-    final out = calloc<ffi.Pointer<ffi.Void>>();
+    final out = calloc<PPProjectHandle>();
     try {
       final status = _core._bindings.pp_project_create(_handle, out);
-      if (status != PrepressStatus.ok) {
-        throw _core._failure('pp_project_create', status);
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_create', status.value);
       }
       final handle = out.value;
       if (handle == ffi.nullptr) {
@@ -259,7 +260,7 @@ final class PrepressProject {
   PrepressProject._(this._core, this._handle);
 
   final PrepressCore _core;
-  ffi.Pointer<ffi.Void> _handle;
+  PPProjectHandle _handle;
   bool _disposed = false;
 
   bool get isDisposed => _disposed;

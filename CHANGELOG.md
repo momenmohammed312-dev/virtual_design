@@ -13,8 +13,9 @@
 - `AGENTS.md`: العقد التشغيلي الموحّد لكل الوكلاء (قرارات مقفولة، قواعد C++/FFI، قواعد Flutter/Riverpod، قطبية الأقنعة، Definition of Done).
 - `VD/`: نظام تشغيل المشروع على نمط MADAR — Integration Lock، خطة M1، SOPs، قوالب BUG/FEAT، نظام التفويض، سياسة الأولويات.
 - `native/prepress_core/`: سقالة CMake لنواة C++20، C ABI v2 (`prepress_c_api.h`)، دورة حياة المحرك، `prepress_cli --selftest`.
-- `lib/core/native/`: جسر Dart FFI مبدئي (تحميل DLL، فحص ABI، إنشاء/تدمير المحرك، أخطاء مصنّفة).
-- `ffigen.yaml`: إعداد توليد الربط من الهيدر (يُشغّل عند توفر `libclang`).
+- `lib/core/native/`: جسر Dart FFI (تحميل DLL، فحص ABI، إنشاء/تدمير المحرك/المشروع، أخطاء مصنّفة) مع Bindings مولّدة من الهيدر.
+- `ffigen.yaml`: إعداد توليد الربط من الهيدر عبر `libclang` المحمول في `.tooling/llvm`.
+- `tool/setup_llvm.ps1`: تنزيل libclang runtime من NuGet إلى `.tooling/llvm` دون صلاحيات مدير (أداة بناء فقط، غير مشحونة).
 - `tool/build_native.ps1`: بناء النواة عبر CMake المرفق بـ Visual Studio 2022، تشغيل selftest، ونسخ الـ DLL بجانب تطبيق Flutter.
 - `test/native/prepress_core_smoke_test.dart`: 6 اختبارات FFI (ABI، الإصدار، دورة حياة المحرك/المشروع، رفض المعاملات، منع double dispose).
 - `native/prepress_core/tools/prepress_cli.cpp`: 20 فحص ABI ذاتي بلا اعتماديات خارجية.
@@ -24,7 +25,8 @@
 ### Changed
 - قرار إدارة الحالة للواجهة v2: **Riverpod 3.x** بدلاً من GetX. كود v1 يظل كما هو حتى الترحيل.
 - تنظيم السكيلز: من مكتبة عشوائية إلى **سكيلز عالمية مختارة + سكيلز محلية مبررة**.
-- `pubspec.yaml`: إضافة `ffi` (اعتمادية) و`ffigen` (dev) — الربط الحالي مكتوب يدوياً حتى توفر `libclang`.
+- `pubspec.yaml`: إضافة `ffi` (اعتمادية) و`ffigen` (dev).
+- `lib/core/native/prepress_core_bindings.dart`: أصبح **مولّداً آلياً** بـ ffigen من `prepress_c_api.h` بدلاً من نسخة يدوية؛ وتمت محاذاة الـ wrapper مع الأنواع المولّدة (`PPStatus`, `PPEngineHandle`, `PPProjectHandle`, `Pointer<Char>`).
 - محاذاة اختبارات v1 المتقادمة مع السلوك الحالي: `ProcessResult` (فحص وجود الملفات فعلياً)، `LicenseStatus` (تسميات `active`/`expired`)، وإزالة getter/setter زائدين في `SoundManager` وطريقة ميتة في `PythonConfig` (لتحقيق `flutter analyze` نظيف).
 - تعليق اختبارَي `setup_controller_test.dart` مؤقتاً: تدفق v1 انتقل إلى `ServerConnector` و`validate()` يرفض `colorCount = 0`؛ يُستبدلان باختبارات v2.
 
@@ -32,6 +34,8 @@
 - `tool/build_native.ps1` → ✅ MSVC 19.44، `prepress_core.dll` + `prepress_cli.exe`.
 - `prepress_cli --selftest` → ✅ 20/20 PASS.
 - `flutter test test/native/prepress_core_smoke_test.dart` → ✅ 6/6.
+- `tool/setup_llvm.ps1` → ✅ libclang 18.1.3.2 في `.tooling/llvm` (96.2 MB).
+- `dart run ffigen --config ffigen.yaml` → ✅ Bindings مولّدة بلا أخطاء (تحذيرات opaque structs متوقعة).
 - `flutter analyze` → ✅ No issues found.
 - `flutter test` → ✅ 25 passed، 2 skipped (v1 quarantine).
 

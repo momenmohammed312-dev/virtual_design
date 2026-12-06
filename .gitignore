@@ -54,6 +54,9 @@ python.rar
 # Python reference outputs (never ship, never track)
 python/output_*/
 
+# Local build tooling (libclang, vcpkg) — provisioned by tool/ scripts
+.tooling/
+
 # Native build artifacts (CMake / MSVC)
 native/prepress_core/build/
 **/*.dll
