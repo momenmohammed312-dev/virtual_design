@@ -33,10 +33,12 @@
 - `native/prepress_core/tests/separation_tests.cpp`: 52 فحص CTest للفصل والمصنّف (حتمية البذرة، استرجاع الألوان، Ignore White، Alpha، دمج ΔE₀₀، التغطية، Fabric Knockout، والفئات الأربع).
 - `native/prepress_core/src/mask/`: `delta_mask_layer` (أساس ثابت Ink=255 + بلاطات تجاوز متفرقة 256×256 تُحرَّر عند مطابقة الأساس)، `brush_engine` (Capsule للفرشاة والممحاة، تخصيص البلاطات الملموسة فقط)، `undo_stack` (فروق البلاطات، عمق افتراضي 32)، و`plate_store` (ملكية شبلونات المشروع وتاريخ مستقل لكل شبلونة).
 - `native/prepress_core/tests/mask_tests.cpp`: 69 فحص CTest للأقنعة (القطبية، البلاطات، الفرشاة/الممحاة، تحرير الذاكرة، Undo/Redo، تعدد الشبلونات، ورفض المدخلات غير الصالحة).
+- `native/prepress_core/src/print/print_geometry`: تحويلات دقيقة `mm↔px↔pt` (تقريب واحد عند الحدود)، مقاسات A4/A3/A3+، هامش الطباعة، تمركز aspect-preserving، وعلامات تسجيل Vector (`+`/دوائر) تُبنى خارج منطقة التصميم.
+- `native/prepress_core/tests/print_geometry_tests.cpp`: 83 فحص CTest للهندسة (دورات التحويل الكاملة، المقاسات الفيزيائية، الهامش، التمركز، مواضع العلامات، وحدود الأمان).
 
 ### Changed
 - قرار إدارة الحالة للواجهة v2: **Riverpod 3.x** بدلاً من GetX. كود v1 يظل كما هو حتى الترحيل.
-- `tool/build_native.ps1`: يكتشف `VCPKG_ROOT` أو `.tooling/vcpkg` ويمرّر toolchain وtriplet، ويعيد التهيئة إذا كان الـ Cache أقدم من vcpkg، ويشغّل اختبارات الوحدات (`prepress_color_tests` و`prepress_separation_tests` و`prepress_mask_tests`) بجانب الـ ABI selftest.
+- `tool/build_native.ps1`: يكتشف `VCPKG_ROOT` أو `.tooling/vcpkg` ويمرّر toolchain وtriplet، ويعيد التهيئة إذا كان الـ Cache أقدم من vcpkg، ويشغّل اختبارات الوحدات (`prepress_color_tests` و`prepress_separation_tests` و`prepress_mask_tests` و`prepress_print_tests`) بجانب الـ ABI selftest.
 - `.gitignore`: استبعاد `native/prepress_core/vcpkg_installed/` (703 MB مخرجات بناء قابلة للتوليد).
 - `pp_buffer_release` أصبح نقطة تحرير حقيقية لمقابض البكسل المرجعية (shared ownership بلا نسخ للـ Proxy).
 - تنظيم السكيلز: من مكتبة عشوائية إلى **سكيلز عالمية مختارة + سكيلز محلية مبررة**.
@@ -52,6 +54,7 @@
 - `prepress_color_tests` → ✅ 54/54 PASS · ΔE₀₀ مطابق لمرجع Sharma، وRSWOP.icm CMYK حقيقي يعمل.
 - `prepress_separation_tests` → ✅ 52/52 PASS · K-Means++ حتمي، والفئات الأربع تُصنَّف صحيحاً على عيّنات اصطناعية.
 - `prepress_mask_tests` → ✅ 69/69 PASS · بلاطات 256×256، تحرير تلقائي عند مطابقة الأساس، Undo/Redo بفروق البلاطات.
+- `prepress_print_tests` → ✅ 83/83 PASS · A4 300 DPI = 2480×3508 px، تحويلات mm/px/pt دقيقة، وعلامات تسجيل خارج منطقة التصميم.
 - `flutter test test/native/prepress_core_smoke_test.dart` → ✅ 11/11.
 - `dart run ffigen --config ffigen.yaml` → ✅ Bindings مولّدة بلا أخطاء بعد إضافة structs W2.
 - `flutter analyze` → ✅ No issues found.

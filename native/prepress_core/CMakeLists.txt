@@ -148,6 +148,32 @@ endif()
 
 target_link_libraries(prepress_core PRIVATE prepress_mask)
 
+# ---------------------------------------------------------------------------
+# Print geometry module (W7)
+#
+# Exact mm/px/pt conversions, film presets, printable margins and vector
+# registration marks. Pure C++ with no third-party dependency; the only
+# polarity flip stays in the future IPdfWriter (W8).
+# ---------------------------------------------------------------------------
+add_library(prepress_print STATIC
+    src/print/print_geometry.cpp
+)
+target_include_directories(prepress_print
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+if(MSVC)
+    target_compile_options(prepress_print PRIVATE
+        /W4 /permissive- /EHsc /utf-8
+    )
+else()
+    target_compile_options(prepress_print PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+endif()
+
+target_link_libraries(prepress_core PRIVATE prepress_print)
+
 if(MSVC)
     target_compile_options(prepress_core PRIVATE /W4 /permissive- /EHsc /utf-8)
 else()
@@ -226,4 +252,21 @@ if(BUILD_TESTING)
         )
     endif()
     add_test(NAME prepress_mask_tests COMMAND prepress_mask_tests)
+
+    add_executable(prepress_print_tests tests/print_geometry_tests.cpp)
+    target_include_directories(prepress_print_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    )
+    target_link_libraries(prepress_print_tests PRIVATE prepress_print)
+    if(MSVC)
+        target_compile_options(prepress_print_tests PRIVATE
+            /W4 /permissive- /EHsc /utf-8
+        )
+    else()
+        target_compile_options(prepress_print_tests PRIVATE
+            -Wall -Wextra -Wpedantic
+        )
+    endif()
+    add_test(NAME prepress_print_tests COMMAND prepress_print_tests)
 endif()

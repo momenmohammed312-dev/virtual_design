@@ -1,7 +1,7 @@
 # PROGRESS — Virtual Design v2
 
 > **مصدر الحقيقة لحالة التنفيذ.** يُحدّث بعد كل مهمة أو مرحلة، وليس بعد "اكتمال المشروع".
-> آخر تحديث: **2026-12-07** · الفرع: `core/w4-separation` · خط الأساس: `6f25f90` + W2 (`bead126`) + W3 (`cbc297e`) + W4 (`b6ec71b`) + W5 (غير مدموج بعد).
+> آخر تحديث: **2026-12-07** · الفرع: `core/w5-mask-editing` · خط الأساس: `6f25f90` + W2 (`bead126`) + W3 (`cbc297e`) + W4 (`b6ec71b`) + W5 (`e72a70c`) + W7 (غير مدموج بعد).
 
 ---
 
@@ -15,11 +15,11 @@
 | **السكيلز** | ✅ مختارة ومثبتة | 24 سكيل عالمي مختار + 5 سكيلز محلية (بدون مكتبة ضخمة) |
 | **سقالة C++ / CMake** | ✅ W1 مكتمل | DLL + CLI + CTest — بلا اعتماديات خارجية |
 | **جسر Dart FFI** | ✅ W1 + W2 | Bindings ffigen 13 + libclang 18.1.3.2 — 11/11 FFI smoke tests |
-| **بوابات W1–W5** | ✅ خضراء | `analyze` نظيف · 30 اختبار Flutter · 2 v1 مؤجلة · selftest 61/61 · ألوان 54/54 · فصل 52/52 · أقنعة 69/69 |
+| **بوابات W1–W7** | ✅ خضراء | `analyze` نظيف · 30 اختبار Flutter · 2 v1 مؤجلة · selftest 61/61 · ألوان 54/54 · فصل 52/52 · أقنعة 69/69 · هندسة 83/83 |
 | **الاعتماديات الأصلية** | ✅ مثبتة | vcpkg `2026.10.16` · OpenCV 4.14.0 + lcms 2.19.1 + libharu 2.4.6 (static-md) |
 | **واجهة v1** | ✅ تعمل كما هي | GetX + Python bridge — لا تُمس أثناء التأسيس |
 | **واجهة v2 (Riverpod)** | ⛔ لم تبدأ | تنتظر W9 بعد اكتمال نواة M1 |
-| **ميزات M1** | 🟡 جارية | W1–W5 مكتملة؛ الـ PDF والواجهة لم يبدأا |
+| **ميزات M1** | 🟡 جارية | W1–W5 + W7 مكتملة؛ الـ PDF والواجهة لم يبدأا |
 | **بوابة M1** | ⛔ لم تبدأ | 10 تصاميم + 3 مطابع |
 
 **الخلاصة الصادقة:** نحن في **نهاية التأسيس / بداية M1**، وليس في مرحلة "المنتج جاهز". لا توجد أي أرقام أداء حقيقية بعد.
@@ -31,7 +31,7 @@
 | المرحلة | الوصف | الحالة |
 |---|---|---|
 | **M0 — التأسيس** | تنظيف المستودع، نظام التشغيل، السكيلز، سقالة النواة والـ ABI | ✅ مكتمل (W1) |
-| **M1 — الشريحة الرأسية** | استيراد آمن، مصنّف C++، K-Means Lab، Proxy، Threshold / Ignore White / Fabric Knockout، فرشاة 256×256 + Undo/Redo، PDF 1-bit، UI RTL | ⛔ لم تبدأ |
+| **M1 — الشريحة الرأسية** | استيراد آمن، مصنّف C++، K-Means Lab، Proxy، Threshold / Ignore White / Fabric Knockout، فرشاة 256×256 + Undo/Redo، PDF 1-bit، UI RTL | 🟡 جارية (W1–W7 مكتملة، W8 ثم W9) |
 | **M1 GATE** | 10 تصاميم مرجعية + 3 مطابع + قياس أداء على i5-6300U | ⛔ لم تبدأ |
 | **M2 — استبدال Photoshop** | Halftone + White Underbase + Choke/Trapping + Shop Presets + `.vdproj` | ⛔ لم تبدأ |
 | **M3 — التحرير الاحترافي** | Magic Wand / Lasso / Feathering + حفظ تعديلات إعادة الفصل | ⛔ لم تبدأ |
@@ -51,7 +51,7 @@
 | W4 | ArtworkClassifier + K-Means++ حتمي في Lab + Ignore White + Fabric Knockout | ✅ مكتمل | مصنّف حتمي (4 فئات) · K-Means++ ببذرة ثابتة · دمج ΔE₀₀ · استبعاد أبيض/شفاف/قماش · 52 فحص CTest |
 | W5 | PlateStore + DeltaMask 256×256 + Brush/Eraser + Undo/Redo | ✅ مكتمل | بلاطات متفرقة تُحرَّر عند العودة للأساس · فرشاة/ممحاة Capsule · Undo/Redo بفروق البلاطات · 69 فحص CTest |
 | W6 | Threshold / Adaptive / Despeckle / MorphOps | ⛔ | OpenCV `imgproc` |
-| W7 | PrintGeometry (mm/DPI) + Registration Marks | ⛔ | نواة C++ |
+| W7 | PrintGeometry (mm/DPI) + Registration Marks | ✅ مكتمل | تحويلات دقيقة mm↔px↔pt · A4/A3/A3+ · هامش طباعة · تمركز aspect-preserving · علامات `+`/دوائر Vector خارج منطقة التصميم · 83 فحص CTest |
 | W8 | IPdfWriter + LibHaruWriter + 1-bit + Preflight | ⛔ | libharu 2.4.6 مثبت، لم يبدأ |
 | W9 | UI v2 RTL + Film View + Film Positive + Layers + Screen Optimizer | ⛔ | Riverpod 3.x |
 | W10 | prepress_bench + Golden Tests + قياس i5-6300U | ⛔ | بعد W2–W8 |
@@ -97,7 +97,7 @@
 
 > ❗ لا تُملأ هذا الجدول بأرقام من البلوبرينت (`ESTIMATE`). يُملأ فقط بقياس فعلي من `prepress_bench`.
 
-### 6.1 أدلة التحقق الفعلية (W1–W3)
+### 6.1 أدلة التحقق الفعلية (W1–W7)
 
 | البوابة | الأمر | النتيجة الفعلية |
 |---|---|---|
@@ -106,6 +106,7 @@
 | اختبارات الألوان | `prepress_color_tests` | ✅ 54/54 PASS · `COLOUR TESTS PASSED` (ΔE₀₀ مطابق لـ Sharma 2005، sRGB→Lab، 16-bit، Linear sRGB، CMYK عبر RSWOP.icm، رفض المدخلات غير الصالحة) |
 | اختبارات الفصل | `prepress_separation_tests` | ✅ 52/52 PASS · `SEPARATION TESTS PASSED` (K-Means++ حتمي، استرجاع الألوان، Ignore White، Alpha، دمج ΔE₀₀، حد التغطية، Fabric Knockout، و4 فئات مصنّف) |
 | اختبارات الأقنعة | `prepress_mask_tests` | ✅ 69/69 PASS · `MASK TESTS PASSED` (قطبية Ink=255، بلاطات 256×256، فرشاة/ممحاة، تحرير البلاطات، Undo/Redo، حدود الأمان) |
+| اختبارات الهندسة | `prepress_print_tests` | ✅ 83/83 PASS · `PRINT GEOMETRY TESTS PASSED` (تحويلات mm/px/pt، A4/A3/A3+، الهامش، التمركز، علامات التسجيل، وحدود الأمان) |
 | FFI smoke | `flutter test test/native/prepress_core_smoke_test.dart` | ✅ 11/11 passed (6 دورة حياة + 5 استيراد/Proxy/مسار عربي) |
 | توليد الربط | `dart run ffigen --config ffigen.yaml` | ✅ Bindings مولّدة من الهيدر (ffigen 13 + libclang 18.1.3.2) |
 | التحليل | `flutter analyze` | ✅ `No issues found!` |
@@ -121,8 +122,9 @@
 4. ✅ تنفيذ W3 (Color Management + ΔE₀₀) — النواة الداخلية واختباراتها مكتملة.
 5. ✅ تنفيذ W4 (المصنّف + K-Means++ + Ignore White + Fabric Knockout) — داخلياً مع CTest.
 6. ✅ تنفيذ W5 (PlateStore + DeltaMask + فرشاة/ممحاة + Undo/Redo) — داخلياً مع CTest.
-7. التالي: W6 RasterOps (Threshold/Despeckle/MorphOps)، أو W7 PrintGeometry ثم W8 أول فيلم PDF.
-8. إنشاء Golden Baselines من Python Oracle لـ TC-01 وTC-10، ثم بدء W9 (Riverpod + RTL) خلف مسار مستقل.
+7. ✅ تنفيذ W7 (PrintGeometry + علامات التسجيل) — داخلياً مع CTest.
+8. التالي: W8 `IPdfWriter` + `LibHaruWriter` + صفحة 1-bit + Preflight، ثم W9 (Riverpod + RTL).
+9. إنشاء Golden Baselines من Python Oracle لـ TC-01 وTC-10، ثم W6 RasterOps، ثم W10 القياس الفعلي على i5-6300U.
 
 ---
 
@@ -137,3 +139,4 @@
 | 2026-12-07 | إكمال W3: وحدة ألوان داخلية (`ColorManager` + `IccProfile` + `DeltaE2000`) فوق lcms 2.19.1 — تحويل RGBA8/16 إلى Lab D50 وLinear sRGB، CMYK8→Lab، ملفات ICC v2/v4 من القرص أو الذاكرة، وΔE₀₀ مطابق لمرجع Sharma. 54/54 فحص CTest تُشغَّل الآن ضمن `build_native.ps1`. بلا تغيير في الـ ABI. |
 | 2026-12-07 | إكمال W4: `ArtworkClassifier` حتمي (flat_spot / line_art / tonal_halftone / hybrid)، `KMeans++` ببذرة ثابتة وSplitMix64 في Lab، دمج العناقيد بـ ΔE₀₀، Ignore White، استبعاد الشفاف، Fabric Knockout، حدود تغطية 0.1%، وترتيب الشبلونات حسب L*. 52/52 فحص CTest داخل `build_native.ps1`. بلا تغيير في الـ ABI. |
 | 2026-12-07 | إكمال W5: `PlateStore` + `DeltaMaskLayer` ببلاطات 256×256، فرشاة وممحاة Capsule، تحرير البلاطة تلقائياً عند مطابقتها للأساس، و`UndoStack` يحفظ فروق البلاطات فقط (عمق 32). 69/69 فحص CTest داخل `build_native.ps1`. بلا تغيير في الـ ABI. |
+| 2026-12-07 | إكمال W7: `PrintGeometry` بتحويلات دقيقة `mm↔px↔pt` (تقريب واحد عند الحدود)، مقاسات A4/A3/A3+، هامش طباعة، تمركز aspect-preserving، وعلامات تسجيل Vector (`+`/دوائر) مضمونة خارج منطقة التصميم. 83/83 فحص CTest داخل `build_native.ps1`. بلا تغيير في الـ ABI. |
