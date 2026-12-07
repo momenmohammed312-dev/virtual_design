@@ -35,10 +35,14 @@
 - `native/prepress_core/tests/mask_tests.cpp`: 69 فحص CTest للأقنعة (القطبية، البلاطات، الفرشاة/الممحاة، تحرير الذاكرة، Undo/Redo، تعدد الشبلونات، ورفض المدخلات غير الصالحة).
 - `native/prepress_core/src/print/print_geometry`: تحويلات دقيقة `mm↔px↔pt` (تقريب واحد عند الحدود)، مقاسات A4/A3/A3+، هامش الطباعة، تمركز aspect-preserving، وعلامات تسجيل Vector (`+`/دوائر) تُبنى خارج منطقة التصميم.
 - `native/prepress_core/tests/print_geometry_tests.cpp`: 83 فحص CTest للهندسة (دورات التحويل الكاملة، المقاسات الفيزيائية، الهامش، التمركز، مواضع العلامات، وحدود الأمان).
+- `native/prepress_core/src/pdf/`: `IPdfWriter` + `FilmPlate` (عقد التصدير)، `film_bitmap` (تعبئة 1-bit MSB-first مع حشو الصفوف ورفض الأقنعة غير القانونية)، `preflight` (أخطاء تمنع التصدير وتحذيرات لا تمنعه)، و`LibHaruWriter` (libharu 2.4.6 خلف الواجهة).
+- صفحات PDF أحادية `DeviceGray` 1-bit لكل شبلونة: ضغط CCITT G4، `BlackIs1` مفصول لكل شبلونة (Positive = الحبر أسود، Negative = معكوس)، مقاس فيزيائي `mm × 72 / 25.4`، وعلامات تسجيل Vector.
+- ترويسة فيلم بالحقول `Job | Plate # | Ink | LPI | Angle` بخط Helvetica في الهامش، مع استبدال أي محرف غير ASCII بـ `?` بدلاً من منع التصدير.
+- `native/prepress_core/tests/pdf_tests.cpp`: 44 فحص CTest للـ PDF (التعبئة والحشو، Preflight، رأس وMediaBox، 1-bit/DeviceGray، تعدد الشبلونات، اختلاف القطبية، المسار العربي، والأخطاء).
 
 ### Changed
 - قرار إدارة الحالة للواجهة v2: **Riverpod 3.x** بدلاً من GetX. كود v1 يظل كما هو حتى الترحيل.
-- `tool/build_native.ps1`: يكتشف `VCPKG_ROOT` أو `.tooling/vcpkg` ويمرّر toolchain وtriplet، ويعيد التهيئة إذا كان الـ Cache أقدم من vcpkg، ويشغّل اختبارات الوحدات (`prepress_color_tests` و`prepress_separation_tests` و`prepress_mask_tests` و`prepress_print_tests`) بجانب الـ ABI selftest.
+- `tool/build_native.ps1`: يكتشف `VCPKG_ROOT` أو `.tooling/vcpkg` ويمرّر toolchain وtriplet، ويعيد التهيئة إذا كان الـ Cache أقدم من vcpkg، ويشغّل اختبارات الوحدات (`prepress_color_tests` و`prepress_separation_tests` و`prepress_mask_tests` و`prepress_print_tests` و`prepress_pdf_tests`) بجانب الـ ABI selftest.
 - `.gitignore`: استبعاد `native/prepress_core/vcpkg_installed/` (703 MB مخرجات بناء قابلة للتوليد).
 - `pp_buffer_release` أصبح نقطة تحرير حقيقية لمقابض البكسل المرجعية (shared ownership بلا نسخ للـ Proxy).
 - تنظيم السكيلز: من مكتبة عشوائية إلى **سكيلز عالمية مختارة + سكيلز محلية مبررة**.
@@ -55,6 +59,8 @@
 - `prepress_separation_tests` → ✅ 52/52 PASS · K-Means++ حتمي، والفئات الأربع تُصنَّف صحيحاً على عيّنات اصطناعية.
 - `prepress_mask_tests` → ✅ 69/69 PASS · بلاطات 256×256، تحرير تلقائي عند مطابقة الأساس، Undo/Redo بفروق البلاطات.
 - `prepress_print_tests` → ✅ 83/83 PASS · A4 300 DPI = 2480×3508 px، تحويلات mm/px/pt دقيقة، وعلامات تسجيل خارج منطقة التصميم.
+- `prepress_pdf_tests` → ✅ 44/44 PASS · تعبئة 1-bit MSB-first وحشو الصفوف، PDF 1-bit DeviceGray/CCITT مع `BlackIs1` لكل شبلونة، وتحقّق بصري من قطبية Positive/Negative.
+- `ctest --test-dir native/prepress_core/build -C Release` → ✅ 6/6 tests passed.
 - `flutter test test/native/prepress_core_smoke_test.dart` → ✅ 11/11.
 - `dart run ffigen --config ffigen.yaml` → ✅ Bindings مولّدة بلا أخطاء بعد إضافة structs W2.
 - `flutter analyze` → ✅ No issues found.

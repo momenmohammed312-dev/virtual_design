@@ -51,6 +51,7 @@ target_compile_definitions(prepress_core PRIVATE
 # ---------------------------------------------------------------------------
 find_package(OpenCV CONFIG REQUIRED COMPONENTS core imgproc imgcodecs)
 find_package(lcms2 CONFIG REQUIRED)
+find_package(unofficial-libharu CONFIG REQUIRED)
 target_link_libraries(prepress_core PRIVATE
     opencv_core
     opencv_imgproc
@@ -174,6 +175,37 @@ endif()
 
 target_link_libraries(prepress_core PRIVATE prepress_print)
 
+# ---------------------------------------------------------------------------
+# PDF film writer module (W8)
+#
+# IPdfWriter over libharu (zlib). This is the only place where the canonical
+# Ink=255 mask is flipped to film polarity, and only through the PDF filter.
+# ---------------------------------------------------------------------------
+add_library(prepress_pdf STATIC
+    src/pdf/film_bitmap.cpp
+    src/pdf/libharu_writer.cpp
+    src/pdf/preflight.cpp
+)
+target_include_directories(prepress_pdf
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+target_link_libraries(prepress_pdf
+    PUBLIC prepress_print
+    PRIVATE unofficial::libharu::hpdf
+)
+if(MSVC)
+    target_compile_options(prepress_pdf PRIVATE
+        /W4 /permissive- /EHsc /utf-8
+    )
+else()
+    target_compile_options(prepress_pdf PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+endif()
+
+target_link_libraries(prepress_core PRIVATE prepress_pdf)
+
 if(MSVC)
     target_compile_options(prepress_core PRIVATE /W4 /permissive- /EHsc /utf-8)
 else()
@@ -269,4 +301,21 @@ if(BUILD_TESTING)
         )
     endif()
     add_test(NAME prepress_print_tests COMMAND prepress_print_tests)
+
+    add_executable(prepress_pdf_tests tests/pdf_tests.cpp)
+    target_include_directories(prepress_pdf_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    )
+    target_link_libraries(prepress_pdf_tests PRIVATE prepress_pdf)
+    if(MSVC)
+        target_compile_options(prepress_pdf_tests PRIVATE
+            /W4 /permissive- /EHsc /utf-8
+        )
+    else()
+        target_compile_options(prepress_pdf_tests PRIVATE
+            -Wall -Wextra -Wpedantic
+        )
+    endif()
+    add_test(NAME prepress_pdf_tests COMMAND prepress_pdf_tests)
 endif()
