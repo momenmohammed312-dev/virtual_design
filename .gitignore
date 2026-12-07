@@ -59,6 +59,7 @@ python/output_*/
 
 # Native build artifacts (CMake / MSVC)
 native/prepress_core/build/
+native/prepress_core/vcpkg_installed/
 **/*.dll
 **/*.lib
 **/*.pdb

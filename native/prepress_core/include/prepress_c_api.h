@@ -60,6 +60,51 @@ typedef enum PPStatus {
 typedef void (PP_CALL *PPProgressFn)(uint64_t job_id, float progress,
                                      int32_t stage, void* user_data);
 
+/* ---- Result structs ---------------------------------------------------- */
+
+/** Pixel layout of a PPPixelBuffer_T view. */
+typedef enum PPPixelFormat {
+    PP_PIXEL_FORMAT_RGBA8 = 0,
+    PP_PIXEL_FORMAT_RGBA16 = 1
+} PPPixelFormat;
+
+/**
+ * Describes the decoded source image held by a project.
+ *
+ * Versioned struct: the caller sets `struct_size` to sizeof(PPImageInfo) and
+ * `abi_version` to PP_ABI_VERSION before the call. The callee rejects anything
+ * it does not understand with PP_ERR_ABI_MISMATCH.
+ */
+typedef struct PPImageInfo {
+    uint32_t struct_size;
+    uint32_t abi_version;
+    uint32_t width;
+    uint32_t height;
+    uint32_t source_channels; /**< Channels in the source file (1..4). */
+    uint32_t bit_depth;       /**< 8 or 16. */
+    uint32_t has_alpha;       /**< 1 when the source carries an alpha channel. */
+    uint32_t reserved;        /**< Always 0. */
+    uint64_t pixel_bytes;     /**< Size of the decoded RGBA buffer in bytes. */
+} PPImageInfo;
+
+/**
+ * Borrowed view of a pixel buffer.
+ *
+ * Versioned struct: the caller sets `struct_size` and `abi_version` before the
+ * call. `data` stays valid only while the PPBufferHandle is alive; copy it
+ * before calling pp_buffer_release.
+ */
+typedef struct PPBufferView {
+    uint32_t struct_size;
+    uint32_t abi_version;
+    uint32_t width;
+    uint32_t height;
+    uint32_t stride_bytes; /**< Row stride in bytes. */
+    uint32_t format;       /**< PPPixelFormat value. */
+    const uint8_t* data;   /**< Borrowed pixel pointer, not NUL terminated. */
+    uint64_t data_size;    /**< Total buffer size in bytes. */
+} PPBufferView;
+
 /* ---- Version / error -------------------------------------------------- */
 
 /** Returns PP_ABI_VERSION compiled into the DLL. */
@@ -126,6 +171,30 @@ PP_API PPStatus PP_CALL pp_project_export_pdf(PPProjectHandle project,
 
 PP_API PPStatus PP_CALL pp_job_cancel(PPJobHandle job);
 
+/* ---- Image results ----------------------------------------------------- */
+
+/**
+ * Fills `out_info` with the decoded source image metadata.
+ * Returns PP_ERR_INVALID_ARG when the project has no imported image.
+ */
+PP_API PPStatus PP_CALL pp_project_image_info(PPProjectHandle project,
+                                              PPImageInfo* out_info);
+
+/**
+ * Returns a reference-counted RGBA8 view of the project proxy (max 1500 px).
+ * The caller owns one reference and must call pp_buffer_release.
+ */
+PP_API PPStatus PP_CALL pp_project_get_proxy(PPProjectHandle project,
+                                             PPPixelBufferHandle* out_buffer);
+
+/**
+ * Fills `out_view` with a borrowed pointer into the buffer's pixels.
+ * Copy the data before releasing the buffer handle.
+ */
+PP_API PPStatus PP_CALL pp_buffer_get_view(PPPixelBufferHandle buffer,
+                                           PPBufferView* out_view);
+
+/** Releases one reference to a pixel buffer. Passing NULL is a no-op. */
 PP_API void PP_CALL pp_buffer_release(PPPixelBufferHandle buffer);
 
 #ifdef __cplusplus

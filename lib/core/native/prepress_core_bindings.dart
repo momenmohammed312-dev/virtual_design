@@ -261,6 +261,64 @@ class PrepressCoreBindings {
   late final _pp_job_cancel =
       _pp_job_cancelPtr.asFunction<int Function(PPJobHandle)>();
 
+  /// Fills `out_info` with the decoded source image metadata.
+  /// Returns PP_ERR_INVALID_ARG when the project has no imported image.
+  PPStatus pp_project_image_info(
+    PPProjectHandle project,
+    ffi.Pointer<PPImageInfo> out_info,
+  ) {
+    return PPStatus.fromValue(_pp_project_image_info(
+      project,
+      out_info,
+    ));
+  }
+
+  late final _pp_project_image_infoPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(PPProjectHandle,
+              ffi.Pointer<PPImageInfo>)>>('pp_project_image_info');
+  late final _pp_project_image_info = _pp_project_image_infoPtr
+      .asFunction<int Function(PPProjectHandle, ffi.Pointer<PPImageInfo>)>();
+
+  /// Returns a reference-counted RGBA8 view of the project proxy (max 1500 px).
+  /// The caller owns one reference and must call pp_buffer_release.
+  PPStatus pp_project_get_proxy(
+    PPProjectHandle project,
+    ffi.Pointer<PPPixelBufferHandle> out_buffer,
+  ) {
+    return PPStatus.fromValue(_pp_project_get_proxy(
+      project,
+      out_buffer,
+    ));
+  }
+
+  late final _pp_project_get_proxyPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(PPProjectHandle,
+              ffi.Pointer<PPPixelBufferHandle>)>>('pp_project_get_proxy');
+  late final _pp_project_get_proxy = _pp_project_get_proxyPtr.asFunction<
+      int Function(PPProjectHandle, ffi.Pointer<PPPixelBufferHandle>)>();
+
+  /// Fills `out_view` with a borrowed pointer into the buffer's pixels.
+  /// Copy the data before releasing the buffer handle.
+  PPStatus pp_buffer_get_view(
+    PPPixelBufferHandle buffer,
+    ffi.Pointer<PPBufferView> out_view,
+  ) {
+    return PPStatus.fromValue(_pp_buffer_get_view(
+      buffer,
+      out_view,
+    ));
+  }
+
+  late final _pp_buffer_get_viewPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(PPPixelBufferHandle,
+              ffi.Pointer<PPBufferView>)>>('pp_buffer_get_view');
+  late final _pp_buffer_get_view = _pp_buffer_get_viewPtr.asFunction<
+      int Function(PPPixelBufferHandle, ffi.Pointer<PPBufferView>)>();
+
+  /// Releases one reference to a pixel buffer. Passing NULL is a no-op.
   void pp_buffer_release(
     PPPixelBufferHandle buffer,
   ) {
@@ -310,6 +368,94 @@ enum PPStatus {
         99 => PP_ERR_INTERNAL,
         _ => throw ArgumentError("Unknown value for PPStatus: $value"),
       };
+}
+
+/// Pixel layout of a PPPixelBuffer_T view.
+enum PPPixelFormat {
+  PP_PIXEL_FORMAT_RGBA8(0),
+  PP_PIXEL_FORMAT_RGBA16(1);
+
+  final int value;
+  const PPPixelFormat(this.value);
+
+  static PPPixelFormat fromValue(int value) => switch (value) {
+        0 => PP_PIXEL_FORMAT_RGBA8,
+        1 => PP_PIXEL_FORMAT_RGBA16,
+        _ => throw ArgumentError("Unknown value for PPPixelFormat: $value"),
+      };
+}
+
+/// Describes the decoded source image held by a project.
+///
+/// Versioned struct: the caller sets `struct_size` to sizeof(PPImageInfo) and
+/// `abi_version` to PP_ABI_VERSION before the call. The callee rejects anything
+/// it does not understand with PP_ERR_ABI_MISMATCH.
+final class PPImageInfo extends ffi.Struct {
+  @ffi.Uint32()
+  external int struct_size;
+
+  @ffi.Uint32()
+  external int abi_version;
+
+  @ffi.Uint32()
+  external int width;
+
+  @ffi.Uint32()
+  external int height;
+
+  /// < Channels in the source file (1..4).
+  @ffi.Uint32()
+  external int source_channels;
+
+  /// < 8 or 16.
+  @ffi.Uint32()
+  external int bit_depth;
+
+  /// < 1 when the source carries an alpha channel.
+  @ffi.Uint32()
+  external int has_alpha;
+
+  /// < Always 0.
+  @ffi.Uint32()
+  external int reserved;
+
+  /// < Size of the decoded RGBA buffer in bytes.
+  @ffi.Uint64()
+  external int pixel_bytes;
+}
+
+/// Borrowed view of a pixel buffer.
+///
+/// Versioned struct: the caller sets `struct_size` and `abi_version` before the
+/// call. `data` stays valid only while the PPBufferHandle is alive; copy it
+/// before calling pp_buffer_release.
+final class PPBufferView extends ffi.Struct {
+  @ffi.Uint32()
+  external int struct_size;
+
+  @ffi.Uint32()
+  external int abi_version;
+
+  @ffi.Uint32()
+  external int width;
+
+  @ffi.Uint32()
+  external int height;
+
+  /// < Row stride in bytes.
+  @ffi.Uint32()
+  external int stride_bytes;
+
+  /// < PPPixelFormat value.
+  @ffi.Uint32()
+  external int format;
+
+  /// < Borrowed pixel pointer, not NUL terminated.
+  external ffi.Pointer<ffi.Uint8> data;
+
+  /// < Total buffer size in bytes.
+  @ffi.Uint64()
+  external int data_size;
 }
 
 typedef PPEngineHandle = ffi.Pointer<PPEngine_T>;

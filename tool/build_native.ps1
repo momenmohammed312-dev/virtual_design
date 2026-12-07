@@ -30,7 +30,9 @@ param(
 
     [switch]$Clean,
 
-    [switch]$SkipSelftest
+    [switch]$SkipSelftest,
+
+    [string]$VcpkgTriplet = 'x64-windows-static-md'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -96,6 +98,19 @@ function Find-VisualStudioGenerator {
     return @{ Generator = $generator; Arch = 'x64' }
 }
 
+function Find-VcpkgRoot {
+    if ($env:VCPKG_ROOT -and (Test-Path (Join-Path $env:VCPKG_ROOT 'vcpkg.exe'))) {
+        return $env:VCPKG_ROOT
+    }
+
+    $local = Join-Path $repoRoot '.tooling\vcpkg'
+    if (Test-Path (Join-Path $local 'vcpkg.exe')) {
+        return $local
+    }
+
+    throw 'vcpkg was not found. Run tool/setup_vcpkg.ps1 first, or set VCPKG_ROOT.'
+}
+
 if ($Clean -and (Test-Path $buildDir)) {
     Write-Host "Removing $buildDir"
     Remove-Item -Recurse -Force $buildDir
@@ -104,13 +119,37 @@ if ($Clean -and (Test-Path $buildDir)) {
 $cmake = Find-CMake
 Write-Host "CMake: $cmake"
 
-if (-not (Test-Path (Join-Path $buildDir 'CMakeCache.txt'))) {
+$vcpkgRoot = $null
+$manifest = Join-Path $sourceDir 'vcpkg.json'
+if (Test-Path $manifest) {
+    $vcpkgRoot = Find-VcpkgRoot
+    Write-Host "vcpkg: $vcpkgRoot (triplet: $VcpkgTriplet)"
+}
+
+$cacheFile = Join-Path $buildDir 'CMakeCache.txt'
+if ((Test-Path $cacheFile) -and $vcpkgRoot) {
+    $cacheText = Get-Content $cacheFile -Raw
+    if ($cacheText -notmatch 'VCPKG_TARGET_TRIPLET') {
+        Write-Host 'Existing build directory predates vcpkg; reconfiguring from scratch.'
+        Remove-Item -Recurse -Force $buildDir
+    }
+}
+
+if (-not (Test-Path $cacheFile)) {
+    $configureArgs = @('-S', $sourceDir, '-B', $buildDir)
+    if ($vcpkgRoot) {
+        $toolchain = Join-Path $vcpkgRoot 'scripts\buildsystems\vcpkg.cmake'
+        $configureArgs += "-DCMAKE_TOOLCHAIN_FILE=$toolchain"
+        $configureArgs += "-DVCPKG_TARGET_TRIPLET=$VcpkgTriplet"
+        Write-Host 'vcpkg manifest mode will install native dependencies on first configure.'
+    }
+
     $vs = Find-VisualStudioGenerator
     if ($vs) {
-        & $cmake -S $sourceDir -B $buildDir -G $vs.Generator -A $vs.Arch
-    } else {
-        & $cmake -S $sourceDir -B $buildDir
+        $configureArgs += @('-G', $vs.Generator, '-A', $vs.Arch)
     }
+
+    & $cmake @configureArgs
     if ($LASTEXITCODE -ne 0) {
         throw "CMake configure failed with exit code $LASTEXITCODE"
     }

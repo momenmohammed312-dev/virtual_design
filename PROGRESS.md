@@ -1,7 +1,7 @@
 # PROGRESS — Virtual Design v2
 
 > **مصدر الحقيقة لحالة التنفيذ.** يُحدّث بعد كل مهمة أو مرحلة، وليس بعد "اكتمال المشروع".
-> آخر تحديث: **2026-12-07** · الفرع: `main` · خط الأساس: `f4b5807`.
+> آخر تحديث: **2026-12-07** · الفرع: `main` · خط الأساس: `6f25f90` + W2 (غير مدموج بعد).
 
 ---
 
@@ -14,12 +14,12 @@
 | **تنظيف Git** | ✅ تم | إزالة تتبع `venv/` (362) و`python/output_*` (13) و`.agents/skills` (4,468) |
 | **السكيلز** | ✅ مختارة ومثبتة | 24 سكيل عالمي مختار + 5 سكيلز محلية (بدون مكتبة ضخمة) |
 | **سقالة C++ / CMake** | ✅ W1 مكتمل | DLL + CLI + CTest — بلا اعتماديات خارجية |
-| **جسر Dart FFI** | ✅ W1 مكتمل | Bindings مولّدة بـ ffigen 13 + libclang 18.1.3.2 — 6/6 FFI smoke tests |
-| **بوابات W1** | ✅ خضراء | `analyze` نظيف · 25 اختبار ناجح · 2 v1 مؤجلة · selftest 20/20 |
-| **الاعتماديات الأصلية** | ⛔ غير مثبتة | OpenCV / lcms2 / libharu / vcpkg غير موجودة على الجهاز |
+| **جسر Dart FFI** | ✅ W1 + W2 | Bindings ffigen 13 + libclang 18.1.3.2 — 11/11 FFI smoke tests |
+| **بوابات W1/W2** | ✅ خضراء | `analyze` نظيف · 30 اختبار ناجح · 2 v1 مؤجلة · selftest 61/61 |
+| **الاعتماديات الأصلية** | ✅ مثبتة | vcpkg `2026.10.16` · OpenCV 4.14.0 + lcms 2.19.1 + libharu 2.4.6 (static-md) |
 | **واجهة v1** | ✅ تعمل كما هي | GetX + Python bridge — لا تُمس أثناء التأسيس |
-| **واجهة v2 (Riverpod)** | ⛔ لم تبدأ | تنتظر اكتمال نواة M1 |
-| **ميزات M1** | ⛔ لم تبدأ | استيراد، فصل، أقنعة، PDF |
+| **واجهة v2 (Riverpod)** | ⛔ لم تبدأ | تنتظر W9 بعد اكتمال نواة M1 |
+| **ميزات M1** | 🟡 جارية | W1 + W2 مكتملان؛ الفصل/الأقنعة/PDF لم تبدأ |
 | **بوابة M1** | ⛔ لم تبدأ | 10 تصاميم + 3 مطابع |
 
 **الخلاصة الصادقة:** نحن في **نهاية التأسيس / بداية M1**، وليس في مرحلة "المنتج جاهز". لا توجد أي أرقام أداء حقيقية بعد.
@@ -46,13 +46,13 @@
 | # | الحزمة | الحالة | ملاحظات |
 |---|---|---|---|
 | W1 | CMake + C ABI v2 + Engine lifecycle + Selftest | ✅ مكتمل | MSVC 19.44 · DLL + CLI · 20/20 selftest · FFI 6/6 |
-| W2 | Image I/O آمن (Header-first + حدود + Straight Alpha + Proxy) | ⛔ | يحتاج OpenCV `imgcodecs` |
-| W3 | Color Management (ICC → Linear sRGB / Lab + ΔE₀₀) | ⛔ | يحتاج lcms2 |
+| W2 | Image I/O آمن (Header-first + حدود + Straight Alpha + Proxy) | ✅ مكتمل | PNG/BMP مفكوكان فعلياً · رفض Header كبير لـ PNG/JPEG/TIFF/BMP · Proxy ≤1500 px · ABI getters · 61 فحص CLI + 5 FFI |
+| W3 | Color Management (ICC → Linear sRGB / Lab + ΔE₀₀) | ⛔ | lcms 2.19.1 مثبت، لم يبدأ |
 | W4 | ArtworkClassifier + K-Means++ حتمي في Lab + Ignore White + Fabric Knockout | ⛔ | نواة C++ |
 | W5 | PlateStore + DeltaMask 256×256 + Brush/Eraser + Undo/Redo | ⛔ | نواة C++ |
 | W6 | Threshold / Adaptive / Despeckle / MorphOps | ⛔ | OpenCV `imgproc` |
 | W7 | PrintGeometry (mm/DPI) + Registration Marks | ⛔ | نواة C++ |
-| W8 | IPdfWriter + LibHaruWriter + 1-bit + Preflight | ⛔ | يحتاج libharu |
+| W8 | IPdfWriter + LibHaruWriter + 1-bit + Preflight | ⛔ | libharu 2.4.6 مثبت، لم يبدأ |
 | W9 | UI v2 RTL + Film View + Film Positive + Layers + Screen Optimizer | ⛔ | Riverpod 3.x |
 | W10 | prepress_bench + Golden Tests + قياس i5-6300U | ⛔ | بعد W2–W8 |
 
@@ -65,7 +65,8 @@
 | إضافة `pp_project_create` / `pp_project_destroy` إلى الـ ABI | ✅ منفّذ في v2 | البلوبرينت يعلن `pp_project_import(PPProjectHandle)` دون طريقة لإنشاء المقبض |
 | استخدام `PP_ERR_NOT_IMPLEMENTED = 7` مؤقتاً | ✅ منفّذ في v2 | تمييز الـ stubs عن الأخطاء الحقيقية أثناء السقالة |
 | ربط Dart المولّد بـ ffigen | ✅ منفّذ | `libclang` محمول في `.tooling/` عبر `tool/setup_llvm.ps1`؛ Bindings مولّدة من الهيدر |
-| إدارة الاعتماديات عبر `vcpkg` manifest | 🟡 مقترح | OpenCV/lcms2/libharu غير موجودة؛ يلزم قرار قبل التنزيل |
+| إدارة الاعتماديات عبر `vcpkg` manifest | ✅ منفّذ | `vcpkg.json` مثبّت على tag `2026.10.16` · triplet `x64-windows-static-md` · OpenCV/lcms/libharu ستاتيك داخل DLL واحد |
+| إضافة `pp_project_image_info` + `pp_project_get_proxy` + `pp_buffer_get_view` | ✅ موافقة المالك 2026-12-07 | البلوبرينت لم يعرّف قراءة الصورة/الـ Proxy من Dart؛ إضافة additive بلا bump للـ ABI، structs تبدأ بـ `struct_size`/`abi_version` |
 
 > أي قرار منها يصبح ملزماً بعد تسجيله في `CHANGELOG.md` أو ADR.
 
@@ -76,7 +77,7 @@
 | # | الخطر | الأثر | التخفيف |
 |---|---|---|---|
 | R1 | `libclang` غير موجود على PATH | — | ✅ حُلّ: `tool/setup_llvm.ps1` ينزّله إلى `.tooling/llvm` (بدون مدير) |
-| R2 | لا يوجد OpenCV / lcms2 / libharu | W2–W8 متوقفة | `vcpkg.json` + قرار تنزيل/بناء |
+| R2 | لا يوجد OpenCV / lcms2 / libharu | — | ✅ حُلّ: vcpkg 2026.10.16 + triplet `x64-windows-static-md` (703 MB داخل `vcpkg_installed/` غير المتتبع) |
 | R3 | CMake غير موجود في PATH | — | ✅ حُلّ: السكربت يجد CMake المرفق بـ VS2022 تلقائياً |
 | R4 | v1 GetX + Python ما زالت في `lib/` | خطر خلط الأنماط | أي كود v2 في مسار مستقل + Riverpod فقط |
 | R5 | لا توجد Golden Baselines من Python بعد | لا يمكن إثبات التطابق | إنشاء `test/golden/` ومقارنة تدريجية |
@@ -96,26 +97,26 @@
 
 > ❗ لا تُملأ هذا الجدول بأرقام من البلوبرينت (`ESTIMATE`). يُملأ فقط بقياس فعلي من `prepress_bench`.
 
-### 6.1 أدلة التحقق الفعلية (W1)
+### 6.1 أدلة التحقق الفعلية (W1 + W2)
 
 | البوابة | الأمر | النتيجة الفعلية |
 |---|---|---|
-| بناء النواة | `tool/build_native.ps1` | ✅ CMake + MSVC 19.44 · `build/bin/Release/prepress_core.dll` + `prepress_cli.exe` |
-| ABI selftest | `prepress_cli --selftest` | ✅ 20/20 PASS · `SELFTEST PASSED` |
-| FFI smoke | `flutter test test/native/prepress_core_smoke_test.dart` | ✅ 6/6 passed |
+| بناء النواة | `tool/build_native.ps1` | ✅ CMake + MSVC 19.44 + vcpkg `x64-windows-static-md` · `prepress_core.dll` (3.0 MB، اعتماد CRT فقط) |
+| ABI selftest | `prepress_cli --selftest` | ✅ 61/61 PASS · `SELFTEST PASSED` (استيراد PNG وBMP، progress، cancel، قراءة الـ Proxy، ورفض Header كبير للصيغ الأربع) |
+| FFI smoke | `flutter test test/native/prepress_core_smoke_test.dart` | ✅ 11/11 passed (6 دورة حياة + 5 استيراد/Proxy/مسار عربي) |
 | توليد الربط | `dart run ffigen --config ffigen.yaml` | ✅ Bindings مولّدة من الهيدر (ffigen 13 + libclang 18.1.3.2) |
 | التحليل | `flutter analyze` | ✅ `No issues found!` |
-| الاختبارات | `flutter test` | ✅ 25 passed · 2 skipped (v1 quarantine) |
+| الاختبارات | `flutter test` | ✅ 30 passed · 2 skipped (v1 quarantine) |
 
 ---
 
 ## 7. الخطوات الخمس التالية
 
 1. ✅ تثبيت `libclang` وتوليد الربط بـ ffigen — انتهى.
-2. اعتماد `vcpkg.json` وتثبيت OpenCV + lcms2 + libharu (أو بديل prebuilt) وبناء أول `prepress_core.dll` كامل.
-3. تنفيذ W2 (Image I/O آمن) + W8 الهيكل الأول لـ `IPdfWriter` مع صفحة 1-bit تجريبية.
-4. إنشاء Golden Baselines من Python Oracle لـ TC-01 وTC-10.
-5. بدء W9: هيكل واجهة v2 (Riverpod + RTL) مع Film View فقط، خلف مسار مستقل — واستبدال اختبارات v1 المؤجلة.
+2. ✅ اعتماد `vcpkg.json` وتثبيت OpenCV + lcms + libharu، وبناء `prepress_core.dll` كامل — انتهى.
+3. ✅ تنفيذ W2 (Image I/O آمن + Proxy + ABI getters) — النواة والـ FFI مكتملان.
+4. التالي: W3 Color Management (lcms) أو W8 الهيكل الأول لـ `IPdfWriter` مع صفحة 1-bit تجريبية.
+5. إنشاء Golden Baselines من Python Oracle لـ TC-01 وTC-10، ثم بدء W9 (Riverpod + RTL) خلف مسار مستقل.
 
 ---
 
@@ -126,3 +127,4 @@
 | 2026-12-06 | إنشاء الملف. تنظيف Git (venv / outputs / 4,468 سكيل). تثبيت 24 سكيل عالمي. إنشاء `AGENTS.md` و`VD/`. بدء سقالة `native/prepress_core`. |
 | 2026-12-06 | إكمال W1: بناء `prepress_core.dll` + CLI، نجاح selftest 20/20، ربط Dart FFI يدوي ونجاح 6/6، `flutter analyze` نظيف، `flutter test` 25 passed / 2 skipped. تحديث اختبارات v1 المتقادمة وعزل اختبارين بسبب تدفق `ServerConnector`. |
 | 2026-12-07 | تثبيت `libclang` محمولاً (18.1.3.2) عبر `tool/setup_llvm.ps1`، توليد `prepress_core_bindings.dart` بـ ffigen، محاذاة الـ wrapper مع الأنواع المولّدة، وإعادة نجاح البوابات: analyze نظيف + 6/6 FFI + 25 passed / 2 skipped. |
+| 2026-12-07 | إكمال W2: vcpkg manifest (OpenCV 4.14 / lcms 2.19.1 / libharu 2.4.6، triplet `x64-windows-static-md`)، فك ترميز PNG/BMP فعلياً ورفض Header كبير لـ PNG/JPEG/TIFF/BMP قبل Decode، تحويل Straight-alpha RGBA8/16، Proxy ≤1500 px بإعادة أخذ عينات واعية للـ Alpha، دوال ABI إضافية للقراءة، وتحديث CLI (61/61) و FFI (11/11). `flutter analyze` نظيف و`flutter test` 30 passed / 2 skipped. |

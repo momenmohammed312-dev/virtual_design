@@ -1,9 +1,9 @@
 /*
  * prepress_cli — ABI selftest harness for PrepressCore.
  *
- * This executable is intentionally dependency-free (no OpenCV, no lcms2,
- * no libharu) so that W1 can be built and verified on any machine with a
- * C++20 compiler. It exercises the C ABI contract and the lifecycle.
+ * This executable exercises the C ABI contract, the lifecycle, and the W2
+ * image import path. It links prepress_core (which statically links OpenCV in
+ * the vcpkg build), but the harness itself only calls PP_* symbols.
  *
  * Usage:
  *   prepress_cli --selftest
@@ -11,12 +11,34 @@
 
 #include "prepress_c_api.h"
 
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
 
 namespace {
 
 int g_failures = 0;
+
+struct ProgressState {
+    int calls = 0;
+    float last_progress = 0.0F;
+    int32_t last_stage = -1;
+};
+
+void PP_CALL on_progress(uint64_t /*job_id*/, float progress, int32_t stage,
+                         void* user_data) {
+    auto* state = static_cast<ProgressState*>(user_data);
+    if (state != nullptr) {
+        ++state->calls;
+        state->last_progress = progress;
+        state->last_stage = stage;
+    }
+}
 
 void check(bool condition, const char* label) {
     if (condition) {
@@ -39,6 +61,71 @@ void check_status(PPStatus actual, PPStatus expected, const char* label) {
         ++g_failures;
     }
 }
+
+bool write_bytes(const std::filesystem::path& path,
+                 const std::vector<uint8_t>& bytes) {
+    std::ofstream stream(path, std::ios::binary);
+    if (!stream) {
+        return false;
+    }
+    stream.write(reinterpret_cast<const char*>(bytes.data()),
+                 static_cast<std::streamsize>(bytes.size()));
+    return static_cast<bool>(stream);
+}
+
+// A 4x4 RGBA PNG: red, green, transparent, half-transparent blue, white.
+constexpr uint8_t kTestPng[] = {
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+    0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x04,
+    0x08, 0x06, 0x00, 0x00, 0x00, 0xA9, 0xF1, 0x9E, 0x7E, 0x00, 0x00, 0x00,
+    0x01, 0x73, 0x52, 0x47, 0x42, 0x00, 0xAE, 0xCE, 0x1C, 0xE9, 0x00, 0x00,
+    0x00, 0x04, 0x67, 0x41, 0x4D, 0x41, 0x00, 0x00, 0xB1, 0x8F, 0x0B, 0xFC,
+    0x61, 0x05, 0x00, 0x00, 0x00, 0x09, 0x70, 0x48, 0x59, 0x73, 0x00, 0x00,
+    0x0E, 0xC3, 0x00, 0x00, 0x0E, 0xC3, 0x01, 0xC7, 0x6F, 0xA8, 0x64, 0x00,
+    0x00, 0x00, 0x1B, 0x49, 0x44, 0x41, 0x54, 0x18, 0x57, 0x63, 0xF8, 0xCF,
+    0x00, 0x44, 0x20, 0x08, 0x42, 0x0C, 0xFF, 0x1B, 0x18, 0xFE, 0xA3, 0x01,
+    0x42, 0x02, 0xFF, 0xFF, 0x03, 0x00, 0x47, 0x6B, 0x36, 0x4B, 0x58, 0x87,
+    0xEB, 0x75, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42,
+    0x60, 0x82};
+
+// A PNG header that claims 30000 px width; it must be rejected before decode.
+constexpr uint8_t kOversizedPngHeader[] = {
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+    0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x75, 0x30, 0x00, 0x00, 0x00, 0x04,
+    0x08, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82};
+
+// A minimal 4x4 24-bit BMP: white rows with a red top-left pixel (bottom-up).
+constexpr uint8_t kTestBmp[] = {
+    0x42, 0x4D, 0x66, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x36, 0x00,
+    0x00, 0x00, 0x28, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x04, 0x00,
+    0x00, 0x00, 0x01, 0x00, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00, 0x30, 0x00,
+    0x00, 0x00, 0x13, 0x0B, 0x00, 0x00, 0x13, 0x0B, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+
+// JPEG SOI + SOF0 claiming 30000x4; rejected before decode.
+constexpr uint8_t kOversizedJpegHeader[] = {
+    0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0x04, 0x75, 0x30, 0x03,
+    0x01, 0x11, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01, 0xFF, 0xD9};
+
+// Little-endian TIFF IFD claiming 30000x4; rejected before decode.
+constexpr uint8_t kOversizedTiffHeader[] = {
+    0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x01,
+    0x04, 0x00, 0x01, 0x00, 0x00, 0x00, 0x30, 0x75, 0x00, 0x00, 0x01, 0x01,
+    0x04, 0x00, 0x01, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00};
+
+// BMP header claiming 30000x4; rejected before decode.
+constexpr uint8_t kOversizedBmpHeader[] = {
+    0x42, 0x4D, 0x36, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x36, 0x00,
+    0x00, 0x00, 0x28, 0x00, 0x00, 0x00, 0x30, 0x75, 0x00, 0x00, 0x04, 0x00,
+    0x00, 0x00, 0x01, 0x00, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 }  // namespace
 
@@ -88,11 +175,169 @@ int main(int argc, char** argv) {
                  "pp_project_create succeeds");
     check(project != nullptr, "project handle is not null");
 
+    PPImageInfo empty_info{};
+    empty_info.struct_size = sizeof(PPImageInfo);
+    empty_info.abi_version = PP_ABI_VERSION;
+    check_status(pp_project_image_info(project, &empty_info),
+                 PP_ERR_INVALID_ARG,
+                 "pp_project_image_info rejects a project without an image");
+
     PPJobHandle job = nullptr;
     check_status(pp_project_import(nullptr, "x.png", nullptr, nullptr, &job),
                  PP_ERR_INVALID_ARG, "pp_project_import rejects null project");
-    check_status(pp_project_import(project, "x.png", nullptr, nullptr, &job),
-                 PP_ERR_NOT_IMPLEMENTED, "pp_project_import is a scaffold stub");
+    check_status(pp_project_import(project, nullptr, nullptr, nullptr, &job),
+                 PP_ERR_INVALID_ARG, "pp_project_import rejects null path");
+    check_status(pp_project_import(project, "x.png", nullptr, nullptr, nullptr),
+                 PP_ERR_INVALID_ARG, "pp_project_import rejects null out_job");
+    check_status(pp_project_import(project, "vd_missing_file.png", nullptr,
+                                   nullptr, &job),
+                 PP_ERR_DECODE_FAILED,
+                 "pp_project_import rejects a missing file");
+
+    const std::filesystem::path temp_dir =
+        std::filesystem::temp_directory_path();
+    const std::filesystem::path png_path = temp_dir / "vd_selftest_4x4.png";
+    const std::filesystem::path bmp_path = temp_dir / "vd_selftest_4x4.bmp";
+    const std::filesystem::path oversized_path =
+        temp_dir / "vd_selftest_oversized.png";
+    const std::filesystem::path oversized_jpeg_path =
+        temp_dir / "vd_selftest_oversized.jpg";
+    const std::filesystem::path oversized_tiff_path =
+        temp_dir / "vd_selftest_oversized.tif";
+    const std::filesystem::path oversized_bmp_path =
+        temp_dir / "vd_selftest_oversized.bmp";
+
+    const std::vector<uint8_t> png_bytes(std::begin(kTestPng),
+                                         std::end(kTestPng));
+    const std::vector<uint8_t> bmp_bytes(std::begin(kTestBmp),
+                                         std::end(kTestBmp));
+    const std::vector<uint8_t> oversized_bytes(std::begin(kOversizedPngHeader),
+                                               std::end(kOversizedPngHeader));
+    const std::vector<uint8_t> oversized_jpeg_bytes(
+        std::begin(kOversizedJpegHeader), std::end(kOversizedJpegHeader));
+    const std::vector<uint8_t> oversized_tiff_bytes(
+        std::begin(kOversizedTiffHeader), std::end(kOversizedTiffHeader));
+    const std::vector<uint8_t> oversized_bmp_bytes(
+        std::begin(kOversizedBmpHeader), std::end(kOversizedBmpHeader));
+    check(write_bytes(png_path, png_bytes), "write the W2 PNG fixture");
+    check(write_bytes(bmp_path, bmp_bytes), "write the W2 BMP fixture");
+    check(write_bytes(oversized_path, oversized_bytes),
+          "write the oversized PNG fixture");
+    check(write_bytes(oversized_jpeg_path, oversized_jpeg_bytes),
+          "write the oversized JPEG fixture");
+    check(write_bytes(oversized_tiff_path, oversized_tiff_bytes),
+          "write the oversized TIFF fixture");
+    check(write_bytes(oversized_bmp_path, oversized_bmp_bytes),
+          "write the oversized BMP fixture");
+
+    ProgressState progress;
+    const std::string png_path_utf8 = png_path.string();
+    check_status(pp_project_import(project, png_path_utf8.c_str(), on_progress,
+                                   &progress, &job),
+                 PP_OK, "pp_project_import decodes a 4x4 PNG");
+    check(job != nullptr, "pp_project_import returns a job handle");
+    check(progress.calls >= 3, "pp_project_import reports progress");
+    check(progress.last_progress >= 0.99F, "progress reaches 100%");
+    check(progress.last_stage == 2, "progress reports the done stage");
+    check_status(pp_job_cancel(job), PP_OK, "pp_job_cancel succeeds on a job");
+
+    PPImageInfo info{};
+    info.struct_size = sizeof(PPImageInfo);
+    info.abi_version = PP_ABI_VERSION;
+    check_status(pp_project_image_info(project, &info), PP_OK,
+                 "pp_project_image_info succeeds after import");
+    check(info.width == 4 && info.height == 4, "image info reports 4x4");
+    check(info.bit_depth == 8, "image info reports 8-bit depth");
+    check(info.has_alpha == 1, "image info reports the alpha channel");
+    check(info.pixel_bytes == 4u * 4u * 4u, "image info reports RGBA8 size");
+
+    PPPixelBufferHandle proxy = nullptr;
+    check_status(pp_project_get_proxy(project, &proxy), PP_OK,
+                 "pp_project_get_proxy returns a buffer");
+    check(proxy != nullptr, "proxy handle is not null");
+
+    PPBufferView view{};
+    view.struct_size = sizeof(PPBufferView);
+    view.abi_version = PP_ABI_VERSION;
+    check_status(pp_buffer_get_view(proxy, &view), PP_OK,
+                 "pp_buffer_get_view succeeds");
+    check(view.width == 4 && view.height == 4, "proxy view is 4x4");
+    check(view.stride_bytes == 16, "proxy stride is 16 bytes");
+    check(view.format == PP_PIXEL_FORMAT_RGBA8, "proxy is RGBA8");
+    check(view.data != nullptr && view.data_size == 64, "proxy data is 64 bytes");
+    check(view.data != nullptr && view.data[0] == 255 && view.data[1] == 0 &&
+              view.data[2] == 0 && view.data[3] == 255,
+          "proxy keeps straight red at pixel 0");
+    check(view.data != nullptr && view.data[8] == 0 && view.data[11] == 0,
+          "proxy resolves the transparent pixel to zero");
+
+    pp_buffer_release(proxy);
+
+    const std::string bmp_path_utf8 = bmp_path.string();
+    check_status(pp_project_import(project, bmp_path_utf8.c_str(), nullptr,
+                                   nullptr, &job),
+                 PP_OK, "pp_project_import decodes a 4x4 BMP");
+    PPImageInfo bmp_info{};
+    bmp_info.struct_size = sizeof(PPImageInfo);
+    bmp_info.abi_version = PP_ABI_VERSION;
+    check_status(pp_project_image_info(project, &bmp_info), PP_OK,
+                 "pp_project_image_info succeeds after BMP import");
+    check(bmp_info.width == 4 && bmp_info.height == 4,
+          "BMP image info reports 4x4");
+    check(bmp_info.has_alpha == 0, "BMP image info reports no alpha");
+
+    PPPixelBufferHandle bmp_proxy = nullptr;
+    check_status(pp_project_get_proxy(project, &bmp_proxy), PP_OK,
+                 "pp_project_get_proxy works for the BMP");
+    PPBufferView bmp_view{};
+    bmp_view.struct_size = sizeof(PPBufferView);
+    bmp_view.abi_version = PP_ABI_VERSION;
+    check_status(pp_buffer_get_view(bmp_proxy, &bmp_view), PP_OK,
+                 "pp_buffer_get_view works for the BMP");
+    check(bmp_view.data != nullptr && bmp_view.data[0] == 255 &&
+              bmp_view.data[1] == 0 && bmp_view.data[2] == 0 &&
+              bmp_view.data[3] == 255,
+          "BMP proxy keeps straight red at pixel 0");
+    pp_buffer_release(bmp_proxy);
+
+    PPImageInfo bad_header{};
+    bad_header.abi_version = PP_ABI_VERSION;
+    check_status(pp_project_image_info(project, &bad_header),
+                 PP_ERR_ABI_MISMATCH,
+                 "pp_project_image_info rejects a stale struct_size");
+
+    const std::string oversized_path_utf8 = oversized_path.string();
+    check_status(pp_project_import(project, oversized_path_utf8.c_str(),
+                                   nullptr, nullptr, &job),
+                 PP_ERR_LIMIT_EXCEEDED,
+                 "pp_project_import rejects an oversized PNG before decode");
+
+    const std::string oversized_jpeg_path_utf8 = oversized_jpeg_path.string();
+    check_status(pp_project_import(project, oversized_jpeg_path_utf8.c_str(),
+                                   nullptr, nullptr, &job),
+                 PP_ERR_LIMIT_EXCEEDED,
+                 "pp_project_import rejects an oversized JPEG before decode");
+
+    const std::string oversized_tiff_path_utf8 = oversized_tiff_path.string();
+    check_status(pp_project_import(project, oversized_tiff_path_utf8.c_str(),
+                                   nullptr, nullptr, &job),
+                 PP_ERR_LIMIT_EXCEEDED,
+                 "pp_project_import rejects an oversized TIFF before decode");
+
+    const std::string oversized_bmp_path_utf8 = oversized_bmp_path.string();
+    check_status(pp_project_import(project, oversized_bmp_path_utf8.c_str(),
+                                   nullptr, nullptr, &job),
+                 PP_ERR_LIMIT_EXCEEDED,
+                 "pp_project_import rejects an oversized BMP before decode");
+
+    std::error_code remove_error;
+    std::filesystem::remove(png_path, remove_error);
+    std::filesystem::remove(bmp_path, remove_error);
+    std::filesystem::remove(oversized_path, remove_error);
+    std::filesystem::remove(oversized_jpeg_path, remove_error);
+    std::filesystem::remove(oversized_tiff_path, remove_error);
+    std::filesystem::remove(oversized_bmp_path, remove_error);
+
     check_status(pp_project_separate(project, "{}", nullptr, nullptr, &job),
                  PP_ERR_NOT_IMPLEMENTED, "pp_project_separate is a scaffold stub");
 

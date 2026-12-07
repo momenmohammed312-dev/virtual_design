@@ -58,3 +58,4 @@
 | التاريخ | الحدث | بواسطة |
 |---|---|---|
 | 2026-12-06 | تفعيل القفل مع بداية إعادة البناء v2 | المالك |
+| 2026-12-07 | موافقة صريحة على إضافة ABI v2 متوافقة: `PPImageInfo` + `PPBufferView` + `pp_project_image_info` + `pp_project_get_proxy` + `pp_buffer_get_view` (بلا bump للـ ABI) | المالك |

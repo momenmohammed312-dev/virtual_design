@@ -1,5 +1,6 @@
 import 'dart:ffi' as ffi;
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
@@ -69,9 +70,9 @@ class PrepressCoreLoadException implements Exception {
 
 /// In-process bridge to the PrepressCore C ABI (v2).
 ///
-/// This class covers the W1 lifecycle only. Import, separation, mask editing,
-/// and PDF export are added by their work packages (W2-W8); until then the C
-/// stubs return PP_ERR_NOT_IMPLEMENTED.
+/// This class covers the W1 lifecycle and the W2 image import/proxy. Separation,
+/// mask editing, and PDF export are added by their work packages (W3-W8); until
+/// then the corresponding C stubs return PP_ERR_NOT_IMPLEMENTED.
 final class PrepressCore {
   PrepressCore._(this._bindings, this.libraryPath);
 
@@ -183,10 +184,10 @@ final class PrepressCore {
     final candidates = <String>[
       p.join(executableDir, fileName),
       p.join(root, fileName),
-      p.join(root, 'native', 'prepress_core', 'build', 'bin', 'Release',
-          fileName),
-      p.join(root, 'native', 'prepress_core', 'build', 'bin', 'Debug',
-          fileName),
+      p.join(
+          root, 'native', 'prepress_core', 'build', 'bin', 'Release', fileName),
+      p.join(
+          root, 'native', 'prepress_core', 'build', 'bin', 'Debug', fileName),
       p.join(root, 'native', 'prepress_core', 'build', 'bin', fileName),
       p.join(root, 'build', 'windows', 'x64', 'runner', 'Release', fileName),
       p.join(root, 'build', 'windows', 'x64', 'runner', 'Debug', fileName),
@@ -204,6 +205,52 @@ final class PrepressCore {
       candidates,
     );
   }
+}
+
+/// Metadata for the decoded source image held by a project.
+final class PrepressImageInfo {
+  const PrepressImageInfo({
+    required this.width,
+    required this.height,
+    required this.sourceChannels,
+    required this.bitDepth,
+    required this.hasAlpha,
+    required this.pixelBytes,
+  });
+
+  final int width;
+  final int height;
+
+  /// Channels in the source file (1..4).
+  final int sourceChannels;
+
+  /// 8 or 16.
+  final int bitDepth;
+
+  /// Whether the source carries an alpha channel.
+  final bool hasAlpha;
+
+  /// Size of the decoded straight-alpha RGBA buffer in bytes.
+  final int pixelBytes;
+
+  @override
+  String toString() => 'PrepressImageInfo(${width}x$height, '
+      'channels: $sourceChannels, bitDepth: $bitDepth, alpha: $hasAlpha)';
+}
+
+/// RGBA8 preview of the imported image, copied into Dart memory.
+final class PrepressProxy {
+  const PrepressProxy({
+    required this.width,
+    required this.height,
+    required this.rgbaBytes,
+  });
+
+  final int width;
+  final int height;
+
+  /// Tightly packed straight-alpha RGBA8 pixels (`width * height * 4` bytes).
+  final Uint8List rgbaBytes;
 }
 
 /// Owns a `PPEngineHandle`.
@@ -265,6 +312,115 @@ final class PrepressProject {
 
   bool get isDisposed => _disposed;
 
+  /// Decodes a PNG/JPEG/TIFF/BMP file into the project and builds the proxy.
+  ///
+  /// W2 runs synchronously on the calling isolate; cancellation is available
+  /// through the native job handle for future asynchronous work packages.
+  /// Returns the decoded source metadata.
+  PrepressImageInfo importImage(String pathUtf8) {
+    _ensureAlive();
+
+    final pathPointer = pathUtf8.toNativeUtf8();
+    final outJob = calloc<PPJobHandle>();
+    try {
+      final status = _core._bindings.pp_project_import(
+        _handle,
+        pathPointer.cast<ffi.Char>(),
+        ffi.nullptr,
+        ffi.nullptr,
+        outJob,
+      );
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_import', status.value);
+      }
+    } finally {
+      calloc.free(outJob);
+      malloc.free(pathPointer);
+    }
+
+    return imageInfo;
+  }
+
+  /// Reads the decoded source metadata from the native project.
+  PrepressImageInfo get imageInfo {
+    _ensureAlive();
+
+    final out = calloc<PPImageInfo>();
+    try {
+      out.ref.struct_size = ffi.sizeOf<PPImageInfo>();
+      out.ref.abi_version = PrepressCore.expectedAbiVersion;
+      final status = _core._bindings.pp_project_image_info(_handle, out);
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_image_info', status.value);
+      }
+      final info = out.ref;
+      return PrepressImageInfo(
+        width: info.width,
+        height: info.height,
+        sourceChannels: info.source_channels,
+        bitDepth: info.bit_depth,
+        hasAlpha: info.has_alpha != 0,
+        pixelBytes: info.pixel_bytes,
+      );
+    } finally {
+      calloc.free(out);
+    }
+  }
+
+  /// Copies the RGBA8 proxy out of native memory.
+  PrepressProxy readProxy() {
+    _ensureAlive();
+
+    final outBuffer = calloc<PPPixelBufferHandle>();
+    final view = calloc<PPBufferView>();
+    try {
+      final status = _core._bindings.pp_project_get_proxy(_handle, outBuffer);
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_get_proxy', status.value);
+      }
+
+      final buffer = outBuffer.value;
+      if (buffer == ffi.nullptr) {
+        throw PrepressCoreException(
+          'pp_project_get_proxy',
+          PrepressStatus.internal,
+          'The native core returned PP_OK with a null buffer handle.',
+        );
+      }
+
+      try {
+        view.ref.struct_size = ffi.sizeOf<PPBufferView>();
+        view.ref.abi_version = PrepressCore.expectedAbiVersion;
+        final viewStatus = _core._bindings.pp_buffer_get_view(buffer, view);
+        if (viewStatus != PPStatus.PP_OK) {
+          throw _core._failure('pp_buffer_get_view', viewStatus.value);
+        }
+
+        final bufferView = view.ref;
+        if (bufferView.format != PPPixelFormat.PP_PIXEL_FORMAT_RGBA8.value) {
+          throw PrepressCoreException(
+            'pp_buffer_get_view',
+            PrepressStatus.internal,
+            'The proxy must be RGBA8 but the core reported '
+                '${bufferView.format}.',
+          );
+        }
+
+        final bytes = bufferView.data.asTypedList(bufferView.data_size);
+        return PrepressProxy(
+          width: bufferView.width,
+          height: bufferView.height,
+          rgbaBytes: Uint8List.fromList(bytes),
+        );
+      } finally {
+        _core._bindings.pp_buffer_release(buffer);
+      }
+    } finally {
+      calloc.free(view);
+      calloc.free(outBuffer);
+    }
+  }
+
   /// Releases the native project. Calling this twice is a programming error.
   void dispose() {
     if (_disposed) {
@@ -273,5 +429,11 @@ final class PrepressProject {
     _core._bindings.pp_project_destroy(_handle);
     _handle = ffi.nullptr;
     _disposed = true;
+  }
+
+  void _ensureAlive() {
+    if (_disposed) {
+      throw StateError('Cannot use a disposed PrepressProject.');
+    }
   }
 }

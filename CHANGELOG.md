@@ -21,9 +21,18 @@
 - `native/prepress_core/tools/prepress_cli.cpp`: 20 فحص ABI ذاتي بلا اعتماديات خارجية.
 - `.agents/skills/`: 5 سكيلز محلية مختارة (PrepressCore، Flutter/Riverpod، Bug Hunt، QA Gates، Delegation).
 - `PROGRESS.md`: حالة التنفيذ، تفصيل M1، المخاطر، أدلة التحقق، الخطوات التالية.
+- `native/prepress_core/vcpkg.json` + `tool/setup_vcpkg.ps1`: اعتماديات أصلية مثبّتة (OpenCV 4.14.0، lcms 2.19.1، libharu 2.4.6) على triplet `x64-windows-static-md`، مع junction محلي في `.tooling/vcpkg`.
+- `native/prepress_core/src/image/`: `image_buffer` (Straight-alpha RGBA8/16 + حدود)، `image_decoder` (فحص Header لـ PNG/JPEG/TIFF/BMP ثم `cv::imdecode`)، و`proxy_builder` (Proxy ≤1500 px بإعادة أخذ عينات واعية للـ Alpha).
+- `native/prepress_core/src/core/error.h`: `CoreError` يحمل `PPStatus` ولا يعبر حدود الـ C ABI.
+- C ABI v2 (إضافة متوافقة، بلا bump): `PPImageInfo`، `PPBufferView`، `PP_PIXEL_FORMAT_RGBA8/16`، `pp_project_image_info`، `pp_project_get_proxy`، `pp_buffer_get_view`.
+- `lib/core/native/prepress_core.dart`: `PrepressProject.importImage` / `imageInfo` / `readProxy` مع `PrepressImageInfo` و`PrepressProxy` (نسخ البكسلات إلى ذاكرة Dart ثم تحرير المقبض الأصلي).
+- `test/native/prepress_core_smoke_test.dart`: 5 اختبارات W2 (فك ترميز PNG، Proxy، مسار عربي Unicode، ملف مفقود، قراءة Metadata قبل الاستيراد).
 
 ### Changed
 - قرار إدارة الحالة للواجهة v2: **Riverpod 3.x** بدلاً من GetX. كود v1 يظل كما هو حتى الترحيل.
+- `tool/build_native.ps1`: يكتشف `VCPKG_ROOT` أو `.tooling/vcpkg` ويمرّر toolchain وtriplet، ويعيد التهيئة إذا كان الـ Cache أقدم من vcpkg.
+- `.gitignore`: استبعاد `native/prepress_core/vcpkg_installed/` (703 MB مخرجات بناء قابلة للتوليد).
+- `pp_buffer_release` أصبح نقطة تحرير حقيقية لمقابض البكسل المرجعية (shared ownership بلا نسخ للـ Proxy).
 - تنظيم السكيلز: من مكتبة عشوائية إلى **سكيلز عالمية مختارة + سكيلز محلية مبررة**.
 - `pubspec.yaml`: إضافة `ffi` (اعتمادية) و`ffigen` (dev).
 - `lib/core/native/prepress_core_bindings.dart`: أصبح **مولّداً آلياً** بـ ffigen من `prepress_c_api.h` بدلاً من نسخة يدوية؛ وتمت محاذاة الـ wrapper مع الأنواع المولّدة (`PPStatus`, `PPEngineHandle`, `PPProjectHandle`, `Pointer<Char>`).
@@ -31,13 +40,13 @@
 - تعليق اختبارَي `setup_controller_test.dart` مؤقتاً: تدفق v1 انتقل إلى `ServerConnector` و`validate()` يرفض `colorCount = 0`؛ يُستبدلان باختبارات v2.
 
 ### Verified
-- `tool/build_native.ps1` → ✅ MSVC 19.44، `prepress_core.dll` + `prepress_cli.exe`.
-- `prepress_cli --selftest` → ✅ 20/20 PASS.
-- `flutter test test/native/prepress_core_smoke_test.dart` → ✅ 6/6.
+- `tool/build_native.ps1` → ✅ MSVC 19.44 + vcpkg `x64-windows-static-md`، `prepress_core.dll` (3.0 MB، اعتماد CRT فقط).
 - `tool/setup_llvm.ps1` → ✅ libclang 18.1.3.2 في `.tooling/llvm` (96.2 MB).
-- `dart run ffigen --config ffigen.yaml` → ✅ Bindings مولّدة بلا أخطاء (تحذيرات opaque structs متوقعة).
+- `prepress_cli --selftest` → ✅ 61/61 PASS (استيراد PNG/BMP، Proxy، ورفض Header كبير لـ PNG/JPEG/TIFF/BMP).
+- `flutter test test/native/prepress_core_smoke_test.dart` → ✅ 11/11.
+- `dart run ffigen --config ffigen.yaml` → ✅ Bindings مولّدة بلا أخطاء بعد إضافة structs W2.
 - `flutter analyze` → ✅ No issues found.
-- `flutter test` → ✅ 25 passed، 2 skipped (v1 quarantine).
+- `flutter test` → ✅ 30 passed، 2 skipped (v1 quarantine).
 
 ### Removed
 - إزالة تتبع Git لمجلد `.agents/skills` القديم (4,468 ملف / 1,445 سكيل / 57 MB).

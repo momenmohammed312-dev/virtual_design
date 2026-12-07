@@ -26,6 +26,8 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 add_library(prepress_core SHARED
     src/core/engine.cpp
     src/core/project.cpp
+    src/image/image_decoder.cpp
+    src/image/proxy_builder.cpp
 )
 add_library(prepress::core ALIAS prepress_core)
 
@@ -37,7 +39,23 @@ target_include_directories(prepress_core
 target_compile_definitions(prepress_core PRIVATE
     PP_CORE_BUILD=1
     "PP_VERSION_STRING=\"${PP_CORE_VERSION_STRING}\""
+    _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
 )
+
+# ---------------------------------------------------------------------------
+# Native dependencies (W2+)
+#
+# vcpkg manifest mode supplies these through tool/build_native.ps1. OpenCV is
+# linked statically (x64-windows-static-md), so only prepress_core.dll ships.
+# Licenses: OpenCV Apache-2.0, Little CMS MIT, libharu zlib. No GPL.
+# ---------------------------------------------------------------------------
+find_package(OpenCV CONFIG REQUIRED COMPONENTS core imgproc imgcodecs)
+target_link_libraries(prepress_core PRIVATE
+    opencv_core
+    opencv_imgproc
+    opencv_imgcodecs
+)
+target_compile_definitions(prepress_core PRIVATE PP_HAVE_OPENCV=1)
 
 if(MSVC)
     target_compile_options(prepress_core PRIVATE /W4 /permissive- /EHsc /utf-8)

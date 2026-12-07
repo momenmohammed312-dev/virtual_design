@@ -2,7 +2,12 @@
 
 #include "prepress_c_api.h"
 
+#include "core/error.h"
+#include "image/image_buffer.h"
+
+#include <atomic>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -15,8 +20,30 @@ struct PPEngine_T {
     uint64_t ram_budget_bytes = 0;
 };
 
+/**
+ * Minimal synchronous job. W2 import completes before returning; the handle is
+ * owned by the project and stays valid until pp_project_destroy.
+ */
+struct PPJob_T {
+    uint64_t id = 0;
+    std::atomic<bool> cancelled{false};
+    std::atomic<float> progress{0.0F};
+};
+
 struct PPProject_T {
     PPEngine_T* engine = nullptr;
+    PPJob_T job;
+    std::string source_path;
+    std::shared_ptr<pp::ImageBuffer> image;
+    std::shared_ptr<pp::ImageBuffer> proxy;
+};
+
+/**
+ * A reference-counted view over an image buffer. The project owns the storage;
+ * a view handle only keeps it alive, so the proxy is never copied.
+ */
+struct PPPixelBuffer_T {
+    std::shared_ptr<const pp::ImageBuffer> image;
 };
 
 namespace pp {
@@ -35,6 +62,9 @@ template <typename Fn>
 PPStatus guard(Fn&& fn) noexcept {
     try {
         return std::forward<Fn>(fn)();
+    } catch (const CoreError& error) {
+        set_last_error(error.what());
+        return error.status();
     } catch (const std::bad_alloc&) {
         set_last_error("out of memory");
         return PP_ERR_OUT_OF_MEMORY;
