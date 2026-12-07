@@ -1,0 +1,91 @@
+#pragma once
+
+#include "color/color_types.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+namespace pp {
+
+/**
+ * Deterministic colour separation options.
+ *
+ * Defaults mirror the v1 reference (K-Means in Lab, fixed seed 42, minimum
+ * cluster coverage 0.1%) with the v2 fixes: CIEDE2000 merging, an explicit
+ * white-ink policy, and fabric knockout.
+ */
+struct SeparationOptions {
+    uint32_t max_colors = 6;
+    uint32_t max_iterations = 50;
+    double epsilon = 0.5;
+    uint64_t seed = 42;
+
+    /** Pixels near white are treated as substrate, not ink. */
+    bool ignore_white = true;
+    /** Near-white test: L* >= white_lightness and chroma <= white_chroma. */
+    double white_lightness = 93.0;
+    double white_chroma = 6.0;
+
+    /** Merge two centers when CIEDE2000 is below this threshold. */
+    double merge_delta_e = 2.0;
+    /** Drop clusters below this percentage of foreground pixels (v1: 0.1). */
+    double min_coverage_percent = 0.1;
+
+    /** Deterministic cap on the pixels used to fit the palette. */
+    uint32_t max_samples = 262144;
+
+    /** Pixels close to the fabric colour print no ink (shirt shows through). */
+    bool knockout_fabric = false;
+    LabColor fabric_color{};
+    double knockout_delta_e = 6.0;
+};
+
+/**
+ * Full-resolution separation result.
+ *
+ * `labels` is the source of truth: -1 means "no ink" (substrate, transparent,
+ * or fabric knockout); 0..N-1 index `centers`, sorted from darkest to
+ * lightest by L*. Plate masks are generated on demand so a 17 MP project with
+ * 8 colours does not keep 139 MB of masks alive.
+ */
+struct SeparationResult {
+    uint32_t width = 0;
+    uint32_t height = 0;
+    std::vector<int16_t> labels;
+    std::vector<LabColor> centers;
+    std::vector<uint64_t> pixel_counts;
+    uint64_t background_pixels = 0;
+    uint32_t iterations = 0;
+    double inertia = 0.0;
+
+    [[nodiscard]] bool empty() const noexcept {
+        return width == 0 || height == 0 || labels.empty();
+    }
+
+    [[nodiscard]] size_t index(uint32_t x, uint32_t y) const noexcept {
+        return static_cast<size_t>(y) * width + x;
+    }
+
+    /** Returns `width * height` bytes with canonical Ink=255 / Empty=0. */
+    [[nodiscard]] std::vector<uint8_t> plate_mask(size_t plate) const;
+
+    /** Number of ink plates (background excluded). */
+    [[nodiscard]] size_t plate_count() const noexcept { return centers.size(); }
+};
+
+/**
+ * Deterministic K-Means++ separation in CIE Lab.
+ *
+ * `alpha` is optional (empty = fully opaque); non-zero means visible. The
+ * source image is never modified. Throws CoreError on invalid inputs.
+ */
+class SeparationEngine {
+public:
+    static SeparationResult separate(
+        const LabImage& lab, std::span<const uint8_t> alpha,
+        const SeparationOptions& options = {});
+};
+
+}  // namespace pp

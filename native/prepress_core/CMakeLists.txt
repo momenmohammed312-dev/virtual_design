@@ -85,6 +85,41 @@ endif()
 
 target_link_libraries(prepress_core PRIVATE prepress_color)
 
+# ---------------------------------------------------------------------------
+# Separation & classifier module (W4)
+#
+# Deterministic K-Means++ in Lab, Ignore White, fabric knockout, and the
+# artwork classifier. OpenCV is used only for read-only feature extraction;
+# clustering itself is plain C++ so it is reproducible and testable.
+# ---------------------------------------------------------------------------
+add_library(prepress_separation STATIC
+    src/separation/artwork_classifier.cpp
+    src/separation/kmeans.cpp
+    src/separation/separation_engine.cpp
+)
+target_include_directories(prepress_separation
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+target_link_libraries(prepress_separation
+    PUBLIC prepress_color
+    PRIVATE opencv_core opencv_imgproc
+)
+target_compile_definitions(prepress_separation PRIVATE
+    _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
+)
+if(MSVC)
+    target_compile_options(prepress_separation PRIVATE
+        /W4 /permissive- /EHsc /utf-8
+    )
+else()
+    target_compile_options(prepress_separation PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+endif()
+
+target_link_libraries(prepress_core PRIVATE prepress_separation)
+
 if(MSVC)
     target_compile_options(prepress_core PRIVATE /W4 /permissive- /EHsc /utf-8)
 else()
@@ -129,4 +164,21 @@ if(BUILD_TESTING)
         )
     endif()
     add_test(NAME prepress_color_tests COMMAND prepress_color_tests)
+
+    add_executable(prepress_separation_tests tests/separation_tests.cpp)
+    target_include_directories(prepress_separation_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    )
+    target_link_libraries(prepress_separation_tests PRIVATE prepress_separation)
+    if(MSVC)
+        target_compile_options(prepress_separation_tests PRIVATE
+            /W4 /permissive- /EHsc /utf-8
+        )
+    else()
+        target_compile_options(prepress_separation_tests PRIVATE
+            -Wall -Wextra -Wpedantic
+        )
+    endif()
+    add_test(NAME prepress_separation_tests COMMAND prepress_separation_tests)
 endif()

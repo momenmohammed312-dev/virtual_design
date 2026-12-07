@@ -184,17 +184,20 @@ if (-not $SkipSelftest) {
         throw "prepress_cli --selftest failed with exit code $LASTEXITCODE"
     }
 
-    # Internal module tests (W3 colour management) link the static modules and
-    # never cross the C ABI. Run them when the target was built.
-    $colorCandidates = @(
-        (Join-Path $buildDir "bin\$Config\prepress_color_tests.exe"),
-        (Join-Path $buildDir 'bin\prepress_color_tests.exe')
-    )
-    $colorTests = $colorCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-    if ($colorTests) {
-        & $colorTests
-        if ($LASTEXITCODE -ne 0) {
-            throw "prepress_color_tests failed with exit code $LASTEXITCODE"
+    # Internal module tests link the static modules and never cross the C ABI.
+    # Run whichever module test executables the build produced.
+    $moduleTestNames = @('prepress_color_tests', 'prepress_separation_tests')
+    foreach ($testName in $moduleTestNames) {
+        $testCandidates = @(
+            (Join-Path $buildDir "bin\$Config\$testName.exe"),
+            (Join-Path $buildDir "bin\$testName.exe")
+        )
+        $moduleTest = $testCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if ($moduleTest) {
+            & $moduleTest
+            if ($LASTEXITCODE -ne 0) {
+                throw "$testName failed with exit code $LASTEXITCODE"
+            }
         }
     }
 }
