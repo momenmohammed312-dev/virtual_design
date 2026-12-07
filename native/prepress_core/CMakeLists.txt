@@ -50,12 +50,40 @@ target_compile_definitions(prepress_core PRIVATE
 # Licenses: OpenCV Apache-2.0, Little CMS MIT, libharu zlib. No GPL.
 # ---------------------------------------------------------------------------
 find_package(OpenCV CONFIG REQUIRED COMPONENTS core imgproc imgcodecs)
+find_package(lcms2 CONFIG REQUIRED)
 target_link_libraries(prepress_core PRIVATE
     opencv_core
     opencv_imgproc
     opencv_imgcodecs
 )
 target_compile_definitions(prepress_core PRIVATE PP_HAVE_OPENCV=1)
+
+# ---------------------------------------------------------------------------
+# Colour management module (W3)
+#
+# Kept as a static library so the internal colour tests can link it without
+# exporting extra C ABI symbols. lcms2 is MIT and linked statically.
+# ---------------------------------------------------------------------------
+add_library(prepress_color STATIC
+    src/color/color_manager.cpp
+    src/color/delta_e2000.cpp
+    src/color/icc_profile.cpp
+)
+target_include_directories(prepress_color
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+target_link_libraries(prepress_color PUBLIC lcms2::lcms2)
+target_compile_definitions(prepress_color PRIVATE
+    _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
+)
+if(MSVC)
+    target_compile_options(prepress_color PRIVATE /W4 /permissive- /EHsc /utf-8)
+else()
+    target_compile_options(prepress_color PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+target_link_libraries(prepress_core PRIVATE prepress_color)
 
 if(MSVC)
     target_compile_options(prepress_core PRIVATE /W4 /permissive- /EHsc /utf-8)
@@ -78,11 +106,27 @@ endif()
 # ---------------------------------------------------------------------------
 # Tests
 #
-# W1 has no third-party dependencies. W2/W3/W8 will add optional
-# find_package(...) calls guarded by PP_HAVE_* switches, never a hard
-# requirement for the lifecycle target.
+# The ABI selftest exercises the public C contract; internal module tests link
+# the static modules directly so no test-only ABI has to exist.
 # ---------------------------------------------------------------------------
 include(CTest)
 if(BUILD_TESTING)
     add_test(NAME prepress_abi_selftest COMMAND prepress_cli --selftest)
+
+    add_executable(prepress_color_tests tests/color_tests.cpp)
+    target_include_directories(prepress_color_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    )
+    target_link_libraries(prepress_color_tests PRIVATE prepress_color)
+    if(MSVC)
+        target_compile_options(prepress_color_tests PRIVATE
+            /W4 /permissive- /EHsc /utf-8
+        )
+    else()
+        target_compile_options(prepress_color_tests PRIVATE
+            -Wall -Wextra -Wpedantic
+        )
+    endif()
+    add_test(NAME prepress_color_tests COMMAND prepress_color_tests)
 endif()

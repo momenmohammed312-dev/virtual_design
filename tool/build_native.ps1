@@ -183,6 +183,20 @@ if (-not $SkipSelftest) {
     if ($LASTEXITCODE -ne 0) {
         throw "prepress_cli --selftest failed with exit code $LASTEXITCODE"
     }
+
+    # Internal module tests (W3 colour management) link the static modules and
+    # never cross the C ABI. Run them when the target was built.
+    $colorCandidates = @(
+        (Join-Path $buildDir "bin\$Config\prepress_color_tests.exe"),
+        (Join-Path $buildDir 'bin\prepress_color_tests.exe')
+    )
+    $colorTests = $colorCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($colorTests) {
+        & $colorTests
+        if ($LASTEXITCODE -ne 0) {
+            throw "prepress_color_tests failed with exit code $LASTEXITCODE"
+        }
+    }
 }
 
 # The Flutter runner directory only exists after a Windows build. Copy the

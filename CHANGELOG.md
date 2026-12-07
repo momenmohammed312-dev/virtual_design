@@ -27,10 +27,12 @@
 - C ABI v2 (إضافة متوافقة، بلا bump): `PPImageInfo`، `PPBufferView`، `PP_PIXEL_FORMAT_RGBA8/16`، `pp_project_image_info`، `pp_project_get_proxy`، `pp_buffer_get_view`.
 - `lib/core/native/prepress_core.dart`: `PrepressProject.importImage` / `imageInfo` / `readProxy` مع `PrepressImageInfo` و`PrepressProxy` (نسخ البكسلات إلى ذاكرة Dart ثم تحرير المقبض الأصلي).
 - `test/native/prepress_core_smoke_test.dart`: 5 اختبارات W2 (فك ترميز PNG، Proxy، مسار عربي Unicode، ملف مفقود، قراءة Metadata قبل الاستيراد).
+- `native/prepress_core/src/color/`: `color_types` (Lab/Linear sRGB)، `delta_e2000` (CIEDE2000 طبق Sharma 2005)، `icc_profile` (RAII لـ lcms2 + sRGB/Lab D50/Linear sRGB + تحميل من ملف أو ذاكرة)، و`color_manager` (RGBA8/16→Lab، CMYK8→Lab، RGBA→Linear sRGB).
+- `native/prepress_core/tests/color_tests.cpp`: 54 فحص CTest للألوان (مرجع ΔE₀₀، sRGB→Lab، 16-bit، Linear sRGB، ملفات ICC الحقيقية، رفض المدخلات غير الصالحة).
 
 ### Changed
 - قرار إدارة الحالة للواجهة v2: **Riverpod 3.x** بدلاً من GetX. كود v1 يظل كما هو حتى الترحيل.
-- `tool/build_native.ps1`: يكتشف `VCPKG_ROOT` أو `.tooling/vcpkg` ويمرّر toolchain وtriplet، ويعيد التهيئة إذا كان الـ Cache أقدم من vcpkg.
+- `tool/build_native.ps1`: يكتشف `VCPKG_ROOT` أو `.tooling/vcpkg` ويمرّر toolchain وtriplet، ويعيد التهيئة إذا كان الـ Cache أقدم من vcpkg، ويشغّل `prepress_color_tests` بجانب الـ ABI selftest.
 - `.gitignore`: استبعاد `native/prepress_core/vcpkg_installed/` (703 MB مخرجات بناء قابلة للتوليد).
 - `pp_buffer_release` أصبح نقطة تحرير حقيقية لمقابض البكسل المرجعية (shared ownership بلا نسخ للـ Proxy).
 - تنظيم السكيلز: من مكتبة عشوائية إلى **سكيلز عالمية مختارة + سكيلز محلية مبررة**.
@@ -43,6 +45,7 @@
 - `tool/build_native.ps1` → ✅ MSVC 19.44 + vcpkg `x64-windows-static-md`، `prepress_core.dll` (3.0 MB، اعتماد CRT فقط).
 - `tool/setup_llvm.ps1` → ✅ libclang 18.1.3.2 في `.tooling/llvm` (96.2 MB).
 - `prepress_cli --selftest` → ✅ 61/61 PASS (استيراد PNG/BMP، Proxy، ورفض Header كبير لـ PNG/JPEG/TIFF/BMP).
+- `prepress_color_tests` → ✅ 54/54 PASS · ΔE₀₀ مطابق لمرجع Sharma، وRSWOP.icm CMYK حقيقي يعمل.
 - `flutter test test/native/prepress_core_smoke_test.dart` → ✅ 11/11.
 - `dart run ffigen --config ffigen.yaml` → ✅ Bindings مولّدة بلا أخطاء بعد إضافة structs W2.
 - `flutter analyze` → ✅ No issues found.
