@@ -186,7 +186,7 @@ if (-not $SkipSelftest) {
 
     # Internal module tests link the static modules and never cross the C ABI.
     # Run whichever module test executables the build produced.
-    $moduleTestNames = @('prepress_color_tests', 'prepress_separation_tests')
+    $moduleTestNames = @('prepress_color_tests', 'prepress_separation_tests', 'prepress_mask_tests')
     foreach ($testName in $moduleTestNames) {
         $testCandidates = @(
             (Join-Path $buildDir "bin\$Config\$testName.exe"),

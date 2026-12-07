@@ -120,6 +120,34 @@ endif()
 
 target_link_libraries(prepress_core PRIVATE prepress_separation)
 
+# ---------------------------------------------------------------------------
+# Mask editing module (W5)
+#
+# Canonical Ink=255 base masks, sparse 256x256 delta tiles, brush/eraser and
+# tile-diff undo/redo. No third-party dependency: this module is pure C++.
+# ---------------------------------------------------------------------------
+add_library(prepress_mask STATIC
+    src/mask/brush_engine.cpp
+    src/mask/delta_mask_layer.cpp
+    src/mask/plate_store.cpp
+    src/mask/undo_stack.cpp
+)
+target_include_directories(prepress_mask
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+if(MSVC)
+    target_compile_options(prepress_mask PRIVATE
+        /W4 /permissive- /EHsc /utf-8
+    )
+else()
+    target_compile_options(prepress_mask PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+endif()
+
+target_link_libraries(prepress_core PRIVATE prepress_mask)
+
 if(MSVC)
     target_compile_options(prepress_core PRIVATE /W4 /permissive- /EHsc /utf-8)
 else()
@@ -181,4 +209,21 @@ if(BUILD_TESTING)
         )
     endif()
     add_test(NAME prepress_separation_tests COMMAND prepress_separation_tests)
+
+    add_executable(prepress_mask_tests tests/mask_tests.cpp)
+    target_include_directories(prepress_mask_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    )
+    target_link_libraries(prepress_mask_tests PRIVATE prepress_mask)
+    if(MSVC)
+        target_compile_options(prepress_mask_tests PRIVATE
+            /W4 /permissive- /EHsc /utf-8
+        )
+    else()
+        target_compile_options(prepress_mask_tests PRIVATE
+            -Wall -Wextra -Wpedantic
+        )
+    endif()
+    add_test(NAME prepress_mask_tests COMMAND prepress_mask_tests)
 endif()

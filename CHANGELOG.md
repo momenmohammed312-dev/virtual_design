@@ -31,10 +31,12 @@
 - `native/prepress_core/tests/color_tests.cpp`: 54 فحص CTest للألوان (مرجع ΔE₀₀، sRGB→Lab، 16-bit، Linear sRGB، ملفات ICC الحقيقية، رفض المدخلات غير الصالحة).
 - `native/prepress_core/src/separation/`: `kmeans` (SplitMix64 + K-Means++ حتمي في Lab)، `separation_engine` (Ignore White، استبعاد الشفاف، دمج ΔE₀₀، حد تغطية 0.1%، Fabric Knockout، وترتيب الشبلونات حسب L* مع `plate_mask` بقطبية Ink=255)، و`artwork_classifier` (أربع فئات: flat_spot / line_art / tonal_halftone / hybrid على 384 px).
 - `native/prepress_core/tests/separation_tests.cpp`: 52 فحص CTest للفصل والمصنّف (حتمية البذرة، استرجاع الألوان، Ignore White، Alpha، دمج ΔE₀₀، التغطية، Fabric Knockout، والفئات الأربع).
+- `native/prepress_core/src/mask/`: `delta_mask_layer` (أساس ثابت Ink=255 + بلاطات تجاوز متفرقة 256×256 تُحرَّر عند مطابقة الأساس)، `brush_engine` (Capsule للفرشاة والممحاة، تخصيص البلاطات الملموسة فقط)، `undo_stack` (فروق البلاطات، عمق افتراضي 32)، و`plate_store` (ملكية شبلونات المشروع وتاريخ مستقل لكل شبلونة).
+- `native/prepress_core/tests/mask_tests.cpp`: 69 فحص CTest للأقنعة (القطبية، البلاطات، الفرشاة/الممحاة، تحرير الذاكرة، Undo/Redo، تعدد الشبلونات، ورفض المدخلات غير الصالحة).
 
 ### Changed
 - قرار إدارة الحالة للواجهة v2: **Riverpod 3.x** بدلاً من GetX. كود v1 يظل كما هو حتى الترحيل.
-- `tool/build_native.ps1`: يكتشف `VCPKG_ROOT` أو `.tooling/vcpkg` ويمرّر toolchain وtriplet، ويعيد التهيئة إذا كان الـ Cache أقدم من vcpkg، ويشغّل اختبارات الوحدات (`prepress_color_tests` و`prepress_separation_tests`) بجانب الـ ABI selftest.
+- `tool/build_native.ps1`: يكتشف `VCPKG_ROOT` أو `.tooling/vcpkg` ويمرّر toolchain وtriplet، ويعيد التهيئة إذا كان الـ Cache أقدم من vcpkg، ويشغّل اختبارات الوحدات (`prepress_color_tests` و`prepress_separation_tests` و`prepress_mask_tests`) بجانب الـ ABI selftest.
 - `.gitignore`: استبعاد `native/prepress_core/vcpkg_installed/` (703 MB مخرجات بناء قابلة للتوليد).
 - `pp_buffer_release` أصبح نقطة تحرير حقيقية لمقابض البكسل المرجعية (shared ownership بلا نسخ للـ Proxy).
 - تنظيم السكيلز: من مكتبة عشوائية إلى **سكيلز عالمية مختارة + سكيلز محلية مبررة**.
@@ -49,6 +51,7 @@
 - `prepress_cli --selftest` → ✅ 61/61 PASS (استيراد PNG/BMP، Proxy، ورفض Header كبير لـ PNG/JPEG/TIFF/BMP).
 - `prepress_color_tests` → ✅ 54/54 PASS · ΔE₀₀ مطابق لمرجع Sharma، وRSWOP.icm CMYK حقيقي يعمل.
 - `prepress_separation_tests` → ✅ 52/52 PASS · K-Means++ حتمي، والفئات الأربع تُصنَّف صحيحاً على عيّنات اصطناعية.
+- `prepress_mask_tests` → ✅ 69/69 PASS · بلاطات 256×256، تحرير تلقائي عند مطابقة الأساس، Undo/Redo بفروق البلاطات.
 - `flutter test test/native/prepress_core_smoke_test.dart` → ✅ 11/11.
 - `dart run ffigen --config ffigen.yaml` → ✅ Bindings مولّدة بلا أخطاء بعد إضافة structs W2.
 - `flutter analyze` → ✅ No issues found.
