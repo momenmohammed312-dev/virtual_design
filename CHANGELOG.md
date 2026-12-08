@@ -48,6 +48,8 @@
 - `pp_project_separate`: فصل فعلي حتمي (K-Means++ في Lab، بذرة 42) إلى أقنعة Ink=255 كاملة الدقة داخل `PlateStore`، مع تقدّم/إلغاء، وتسمية `Spot N` من الأغمق للأفتح، وتغطية permille، وإعادة الاستيراد تُبطل الشبلونات.
 - `ColorManager::lab_to_srgb8`: تحويل لون الحبر إلى sRGB للعرض فقط، ومعاينة الشبلونة RGBA8 بمتوسط مساحي وسقف 1500 px.
 - `prepress_cli --selftest`: 99/99 فحصاً (كان 61) — يغطي الفصل، حدود الخيارات، ABI mismatch، سقف المعاينة، وإبطال الشبلونات بعد إعادة الاستيراد.
+- `lib/core/native/prepress_core.dart`: جسر Dart للشبلونات — `PrepressInkKind`، `PrepressPlateInfo` (اسم/نوع/لون/تفعيل/LPI/زاوية/شكل نقطة/تغطية، مع `coverage` و`inkHex`)، `PrepressPlateOptions`، و`separate`/`plateCount`/`plates`/`plateInfo`/`setPlateOptions`/`readPlateProxy`، مع إعادة استخدام `_copyBuffer` في `readProxy`.
+- `test/native/prepress_core_plate_test.dart`: 10 اختبارات جسر (BMP مولّد برمجياً) — التعداد قبل/بعد الفصل، رفض `params_json` المحجوز، جولة الخيارات، رفض الحدود، ثبات القناع بعد قراءة المعاينة، سقف 1500 px، وإبطال الشبلونات بعد إعادة الاستيراد.
 - `VD/research/RESEARCH-001-adobe-spot-separation.md`: بحث مقارنة سلوكية موثّق بـ 40 دليلاً (`E-01…E-40`) من `Print.aip` و`AIRes.dll` و`IllustratorUI.aip` و`Photoshop.exe` — جدول حبرات Illustrator ستة أعمدة (تفعيل/لون/اسم/تردد/زاوية/شكل نقطة)، سقف 27 Spot، نموذج `Adobe_separate`، وحدود الشاشة القديمة؛ مع جدول قرارات W9b وما لم يُثبت.
 - `VD/issues/FEAT-001-w9b-plate-abi-film-view.md`: خطة W9b بخمس خطوات (ABI additive → جسر Dart → فصل فعلي → واجهة الخطوة 2 → Screen Optimizer) و11 معيار قبول، بعد موافقة المالك على توسيع الـ ABI.
 
