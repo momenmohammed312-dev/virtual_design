@@ -22,6 +22,13 @@ struct ColorOptions {
     bool black_point_compensation = true;
 };
 
+/** 8-bit display sRGB colour (swatches and plate proxies only). */
+struct Rgb8Color {
+    uint8_t r = 0;
+    uint8_t g = 0;
+    uint8_t b = 0;
+};
+
 /**
  * ICC colour conversion through Little CMS 2.
  *
@@ -48,6 +55,13 @@ public:
                                  uint32_t height,
                                  const IccProfile& source_profile,
                                  const ColorOptions& options = {});
+
+    /**
+     * Converts one Lab colour to display sRGB. Used for ink swatches and plate
+     * proxies; never for film data.
+     */
+    static Rgb8Color lab_to_srgb8(const LabColor& color,
+                                  const ColorOptions& options = {});
 
     /**
      * Converts a straight-alpha RGBA8/RGBA16 image to linear-light sRGB.

@@ -330,6 +330,127 @@ int main(int argc, char** argv) {
                  PP_ERR_LIMIT_EXCEEDED,
                  "pp_project_import rejects an oversized BMP before decode");
 
+    PPProjectHandle empty_project = nullptr;
+    check_status(pp_project_create(engine, &empty_project), PP_OK,
+                 "create a second empty project for plate checks");
+    uint32_t empty_count = 99;
+    check_status(pp_project_plate_count(empty_project, &empty_count), PP_OK,
+                 "pp_project_plate_count works on an empty project");
+    check(empty_count == 0, "an empty project reports zero plates");
+    pp_project_destroy(empty_project);
+
+    uint32_t plate_count = 999;
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "pp_project_plate_count succeeds after import");
+    check(plate_count == 0, "plate count is zero before separation");
+    check_status(pp_project_plate_count(project, nullptr), PP_ERR_INVALID_ARG,
+                 "pp_project_plate_count rejects a null out_count");
+
+    check_status(pp_project_separate(project, "{\"max_colors\":4}", nullptr,
+                                     nullptr, &job),
+                 PP_ERR_INVALID_ARG,
+                 "pp_project_separate rejects reserved params_json");
+
+    ProgressState separate_progress;
+    check_status(pp_project_separate(project, "{}", on_progress,
+                                     &separate_progress, &job),
+                 PP_OK, "pp_project_separate separates the imported image");
+    check(job != nullptr, "pp_project_separate returns a job handle");
+    check(separate_progress.calls >= 3, "separation reports progress");
+    check(separate_progress.last_progress >= 0.99F,
+          "separation progress reaches 100%");
+    check(separate_progress.last_stage == 2,
+          "separation reports the done stage");
+
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "pp_project_plate_count succeeds after separation");
+    check(plate_count >= 1 && plate_count <= PP_MAX_PLATES,
+          "separation produced a bounded number of plates");
+
+    PPPlateInfo plate{};
+    plate.struct_size = sizeof(PPPlateInfo);
+    plate.abi_version = PP_ABI_VERSION;
+    check_status(pp_project_plate_info(project, 0, &plate), PP_OK,
+                 "pp_project_plate_info returns the first plate");
+    check(plate.plate_id == 0, "plate info reports plate_id 0");
+    check(plate.ink_name[0] != '\0', "plate info has a non-empty ink name");
+    check(plate.ink_kind == PP_PLATE_KIND_SPOT,
+          "separated clusters are spot inks");
+    check(plate.enabled == 1, "plates are enabled by default");
+    check(plate.lpi == 0.0F, "lpi is unset by default");
+    check(plate.angle_deg == 0.0F, "angle defaults to 0");
+    check(plate.coverage_permille > 0 && plate.coverage_permille <= 1000,
+          "coverage is within 0..1000 permille");
+
+    PPPlateInfo stale{};
+    stale.abi_version = PP_ABI_VERSION;
+    check_status(pp_project_plate_info(project, 0, &stale),
+                 PP_ERR_ABI_MISMATCH,
+                 "pp_project_plate_info rejects a stale struct_size");
+    check_status(pp_project_plate_info(project, plate_count, &plate),
+                 PP_ERR_INVALID_ARG,
+                 "pp_project_plate_info rejects an out-of-range plate_id");
+
+    PPPlateOptions options{};
+    options.struct_size = sizeof(PPPlateOptions);
+    options.abi_version = PP_ABI_VERSION;
+    options.enabled = 0;
+    options.lpi = 175.0F;
+    options.angle_deg = 45.0F;
+    options.dot_shape = 1;
+    check_status(pp_project_plate_set_options(project, 0, &options), PP_OK,
+                 "pp_project_plate_set_options updates metadata");
+    PPPlateInfo updated{};
+    updated.struct_size = sizeof(PPPlateInfo);
+    updated.abi_version = PP_ABI_VERSION;
+    check_status(pp_project_plate_info(project, 0, &updated), PP_OK,
+                 "plate info after the options update");
+    check(updated.enabled == 0 && updated.lpi == 175.0F &&
+              updated.angle_deg == 45.0F && updated.dot_shape == 1,
+          "plate options round-trip");
+
+    PPPlateOptions invalid = options;
+    invalid.lpi = 5.0F;
+    check_status(pp_project_plate_set_options(project, 0, &invalid),
+                 PP_ERR_INVALID_ARG, "plate options reject lpi below 10");
+    invalid = options;
+    invalid.angle_deg = 360.0F;
+    check_status(pp_project_plate_set_options(project, 0, &invalid),
+                 PP_ERR_INVALID_ARG, "plate options reject angle 360");
+    invalid = options;
+    invalid.enabled = 2;
+    check_status(pp_project_plate_set_options(project, 0, &invalid),
+                 PP_ERR_INVALID_ARG, "plate options reject enabled=2");
+
+    PPPixelBufferHandle plate_proxy = nullptr;
+    check_status(pp_project_plate_proxy(project, 0, &plate_proxy), PP_OK,
+                 "pp_project_plate_proxy returns a buffer");
+    PPBufferView plate_view{};
+    plate_view.struct_size = sizeof(PPBufferView);
+    plate_view.abi_version = PP_ABI_VERSION;
+    check_status(pp_buffer_get_view(plate_proxy, &plate_view), PP_OK,
+                 "the plate proxy is readable");
+    check(plate_view.width <= 1500 && plate_view.height <= 1500,
+          "the plate proxy respects the 1500 px cap");
+    check(plate_view.format == PP_PIXEL_FORMAT_RGBA8, "plate proxy is RGBA8");
+    check(plate_view.data != nullptr &&
+              plate_view.data_size ==
+                  static_cast<uint64_t>(plate_view.width) *
+                      plate_view.height * 4U,
+          "plate proxy size matches its dimensions");
+    pp_buffer_release(plate_proxy);
+    check_status(pp_project_plate_proxy(project, plate_count, &plate_proxy),
+                 PP_ERR_INVALID_ARG,
+                 "pp_project_plate_proxy rejects an out-of-range plate_id");
+
+    // A new import invalidates plates from the previous document.
+    check_status(pp_project_import(project, png_path_utf8.c_str(), nullptr,
+                                   nullptr, &job),
+                 PP_OK, "pp_project_import accepts a new document");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after a re-import");
+    check(plate_count == 0, "a re-import clears the previous plates");
+
     std::error_code remove_error;
     std::filesystem::remove(png_path, remove_error);
     std::filesystem::remove(bmp_path, remove_error);
@@ -337,9 +458,6 @@ int main(int argc, char** argv) {
     std::filesystem::remove(oversized_jpeg_path, remove_error);
     std::filesystem::remove(oversized_tiff_path, remove_error);
     std::filesystem::remove(oversized_bmp_path, remove_error);
-
-    check_status(pp_project_separate(project, "{}", nullptr, nullptr, &job),
-                 PP_ERR_NOT_IMPLEMENTED, "pp_project_separate is a scaffold stub");
 
     const float points[2] = {0.0f, 0.0f};
     check_status(pp_plate_apply_stroke(project, 0, points, 1, 0.0f, 0),

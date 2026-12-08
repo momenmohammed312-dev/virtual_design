@@ -163,6 +163,19 @@ LabImage ColorManager::cmyk8_to_lab(std::span<const uint8_t> cmyk,
     return lab;
 }
 
+Rgb8Color ColorManager::lab_to_srgb8(const LabColor& color,
+                                     const ColorOptions& options) {
+    const IccProfile source = IccProfile::lab_d50();
+    const IccProfile destination = IccProfile::srgb();
+    const Transform transform = make_transform(source, TYPE_Lab_DBL,
+                                               destination, TYPE_RGB_8,
+                                               options);
+    const double lab[3] = {color.l, color.a, color.b};
+    uint8_t rgb[3] = {0, 0, 0};
+    cmsDoTransform(transform.get(), lab, rgb, 1);
+    return Rgb8Color{rgb[0], rgb[1], rgb[2]};
+}
+
 LinearRgbImage ColorManager::rgba_to_linear_rgb(
     const ImageBuffer& source, const IccProfile& source_profile,
     const ColorOptions& options) {

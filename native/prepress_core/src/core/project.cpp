@@ -1,13 +1,23 @@
 #include "core/engine_internal.h"
 
+#include "color/color_manager.h"
+#include "color/icc_profile.h"
 #include "image/image_decoder.h"
 #include "image/proxy_builder.h"
+#include "mask/plate_store.h"
+#include "separation/separation_engine.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <new>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -18,6 +28,12 @@ constexpr uint32_t kProxyMaxDimension = 1500;
 constexpr int32_t kStageDecode = 0;
 constexpr int32_t kStageProxy = 1;
 constexpr int32_t kStageDone = 2;
+constexpr int32_t kStageSeparateLab = 3;
+constexpr int32_t kStageSeparateCluster = 4;
+constexpr int32_t kStageSeparatePlates = 5;
+
+constexpr float kMinLpi = 10.0F;
+constexpr float kMaxLpi = 300.0F;
 
 void report_progress(PPProgressFn callback, const PPJob_T& job, float progress,
                      int32_t stage, void* user_data) {
@@ -35,6 +51,143 @@ PPStatus check_struct_header(uint32_t struct_size, uint32_t abi_version,
         return PP_ERR_ABI_MISMATCH;
     }
     return PP_OK;
+}
+
+/**
+ * ABI v2 reserves `params_json`; only an empty string or "{}" is accepted.
+ * Rejecting unknown payloads is safer than silently ignoring requested options.
+ */
+bool is_reserved_params(const char* params) {
+    if (params == nullptr) {
+        return false;
+    }
+    std::string_view text(params);
+    while (!text.empty() &&
+           (text.front() == ' ' || text.front() == '\t' ||
+            text.front() == '\r' || text.front() == '\n')) {
+        text.remove_prefix(1);
+    }
+    while (!text.empty() &&
+           (text.back() == ' ' || text.back() == '\t' || text.back() == '\r' ||
+            text.back() == '\n')) {
+        text.remove_suffix(1);
+    }
+    return text.empty() || text == "{}";
+}
+
+/** Returns one byte per pixel (255 = visible) or an empty vector when opaque. */
+std::vector<uint8_t> alpha_channel(const pp::ImageBuffer& image) {
+    if (!image.has_alpha) {
+        return {};
+    }
+    const size_t pixel_count =
+        static_cast<size_t>(image.width) * static_cast<size_t>(image.height);
+    std::vector<uint8_t> alpha(pixel_count, 255);
+    if (image.format == pp::ImageFormat::rgba8) {
+        for (size_t i = 0; i < pixel_count; ++i) {
+            alpha[i] = image.pixels[i * 4U + 3U];
+        }
+        return alpha;
+    }
+    for (size_t i = 0; i < pixel_count; ++i) {
+        uint16_t value = 0;
+        std::memcpy(&value, image.pixels.data() + i * 8U + 6U, sizeof(value));
+        alpha[i] = value == 0 ? 0 : 255;
+    }
+    return alpha;
+}
+
+uint32_t coverage_permille(uint64_t ink_pixels, uint64_t total_pixels) {
+    if (total_pixels == 0) {
+        return 0;
+    }
+    const uint64_t value =
+        (ink_pixels * 1000ULL + total_pixels / 2ULL) / total_pixels;
+    return static_cast<uint32_t>(std::min<uint64_t>(value, 1000ULL));
+}
+
+std::string default_plate_name(size_t index) {
+    return "Spot " + std::to_string(index + 1U);
+}
+
+uint32_t pack_rgb(const pp::Rgb8Color& color) noexcept {
+    return (static_cast<uint32_t>(color.r) << 16U) |
+           (static_cast<uint32_t>(color.g) << 8U) |
+           static_cast<uint32_t>(color.b);
+}
+
+/**
+ * Area-averaged RGBA8 preview of one plate, capped at 1500 px per side.
+ * Ink pixels are blended toward `ink_rgb` over white; the stored mask is not
+ * modified.
+ */
+pp::ImageBuffer build_plate_proxy(const pp::PlateStore& store, size_t plate,
+                                  uint32_t ink_rgb) {
+    const uint32_t src_w = store.width();
+    const uint32_t src_h = store.height();
+    const double scale =
+        std::min(1.0, static_cast<double>(kProxyMaxDimension) /
+                          static_cast<double>(std::max(src_w, src_h)));
+    const uint32_t dst_w = std::max(
+        1U, static_cast<uint32_t>(std::lround(static_cast<double>(src_w) * scale)));
+    const uint32_t dst_h = std::max(
+        1U, static_cast<uint32_t>(std::lround(static_cast<double>(src_h) * scale)));
+
+    const std::vector<uint8_t> mask = store.composite(plate);
+
+    pp::ImageBuffer out;
+    out.width = dst_w;
+    out.height = dst_h;
+    out.source_channels = 4;
+    out.bit_depth = 8;
+    out.has_alpha = true;
+    out.format = pp::ImageFormat::rgba8;
+    out.pixels.resize(static_cast<size_t>(dst_w) * static_cast<size_t>(dst_h) *
+                      4U);
+
+    const uint32_t ink_r = (ink_rgb >> 16U) & 0xFFU;
+    const uint32_t ink_g = (ink_rgb >> 8U) & 0xFFU;
+    const uint32_t ink_b = ink_rgb & 0xFFU;
+
+    for (uint32_t y = 0; y < dst_h; ++y) {
+        const uint32_t y0 = static_cast<uint32_t>(
+            (static_cast<uint64_t>(y) * src_h) / dst_h);
+        const uint32_t y1 = std::max(
+            y0 + 1U,
+            static_cast<uint32_t>((static_cast<uint64_t>(y + 1U) * src_h) / dst_h));
+        for (uint32_t x = 0; x < dst_w; ++x) {
+            const uint32_t x0 = static_cast<uint32_t>(
+                (static_cast<uint64_t>(x) * src_w) / dst_w);
+            const uint32_t x1 = std::max(
+                x0 + 1U, static_cast<uint32_t>(
+                             (static_cast<uint64_t>(x + 1U) * src_w) / dst_w));
+
+            uint64_t sum = 0;
+            uint64_t samples = 0;
+            for (uint32_t sy = y0; sy < y1; ++sy) {
+                const uint8_t* row =
+                    mask.data() + static_cast<size_t>(sy) * src_w;
+                for (uint32_t sx = x0; sx < x1; ++sx) {
+                    sum += row[sx];
+                    ++samples;
+                }
+            }
+            const uint32_t ink =
+                static_cast<uint32_t>(sum / std::max<uint64_t>(1U, samples));
+            const uint32_t paper = 255U - ink;
+            uint8_t* pixel =
+                out.pixels.data() +
+                (static_cast<size_t>(y) * dst_w + x) * 4U;
+            pixel[0] = static_cast<uint8_t>((ink_r * ink + 255U * paper + 127U) /
+                                            255U);
+            pixel[1] = static_cast<uint8_t>((ink_g * ink + 255U * paper + 127U) /
+                                            255U);
+            pixel[2] = static_cast<uint8_t>((ink_b * ink + 255U * paper + 127U) /
+                                            255U);
+            pixel[3] = 255U;
+        }
+    }
+    return out;
 }
 
 }  // namespace
@@ -126,6 +279,10 @@ PPStatus PP_CALL pp_project_import(PPProjectHandle project,
         project->image = std::make_shared<pp::ImageBuffer>(std::move(image));
         project->proxy = std::make_shared<pp::ImageBuffer>(std::move(proxy));
 
+        // Plates from a previous document are invalid for the new dimensions.
+        project->plates.reset();
+        project->plate_meta.clear();
+
         job.progress.store(1.0F, std::memory_order_relaxed);
         report_progress(cb, job, 1.0F, kStageDone, user_data);
         pp::set_last_error("");
@@ -137,15 +294,95 @@ PPStatus PP_CALL pp_project_separate(PPProjectHandle project,
                                      const char* params_json,
                                      PPProgressFn cb, void* user_data,
                                      PPJobHandle* out_job) {
-    (void)cb;
-    (void)user_data;
     return pp::guard([&]() -> PPStatus {
         if (project == nullptr || params_json == nullptr || out_job == nullptr) {
-            return pp::fail(PP_ERR_INVALID_ARG, "pp_project_separate: null argument");
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_separate: null argument");
         }
         *out_job = nullptr;
-        return pp::fail(PP_ERR_NOT_IMPLEMENTED,
-                        "pp_project_separate is not implemented in the M1 scaffold");
+
+        if (!is_reserved_params(params_json)) {
+            return pp::fail(
+                PP_ERR_INVALID_ARG,
+                "pp_project_separate: params_json is reserved in ABI v2, pass \"{}\"");
+        }
+        if (!project->image || project->image->empty()) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_separate: no image imported");
+        }
+
+        PPJob_T& job = project->job;
+        job.id = g_next_job_id.fetch_add(1, std::memory_order_relaxed);
+        job.cancelled.store(false, std::memory_order_relaxed);
+        job.progress.store(0.0F, std::memory_order_relaxed);
+        *out_job = &job;
+
+        const pp::ImageBuffer& image = *project->image;
+        const std::vector<uint8_t> alpha = alpha_channel(image);
+        const uint64_t total_pixels =
+            static_cast<uint64_t>(image.width) * image.height;
+
+        report_progress(cb, job, 0.05F, kStageSeparateLab, user_data);
+        const pp::LabImage lab =
+            pp::ColorManager::rgba_to_lab(image, pp::IccProfile::srgb());
+        job.progress.store(0.35F, std::memory_order_relaxed);
+        if (job.cancelled.load(std::memory_order_relaxed)) {
+            return PP_ERR_CANCELLED;
+        }
+
+        report_progress(cb, job, 0.35F, kStageSeparateCluster, user_data);
+        const pp::SeparationOptions options;
+        const pp::SeparationResult result =
+            pp::SeparationEngine::separate(lab, alpha, options);
+        job.progress.store(0.7F, std::memory_order_relaxed);
+        if (job.cancelled.load(std::memory_order_relaxed)) {
+            return PP_ERR_CANCELLED;
+        }
+        if (result.plate_count() > PP_MAX_PLATES) {
+            return pp::fail(PP_ERR_LIMIT_EXCEEDED,
+                            "pp_project_separate: more than PP_MAX_PLATES inks");
+        }
+
+        report_progress(cb, job, 0.7F, kStageSeparatePlates, user_data);
+        auto store =
+            std::make_unique<pp::PlateStore>(image.width, image.height);
+        std::vector<PPPlateMeta> meta;
+        meta.reserve(result.plate_count());
+        const float plate_span =
+            result.plate_count() == 0
+                ? 0.0F
+                : 0.28F / static_cast<float>(result.plate_count());
+
+        for (size_t i = 0; i < result.plate_count(); ++i) {
+            if (job.cancelled.load(std::memory_order_relaxed)) {
+                return PP_ERR_CANCELLED;
+            }
+            std::vector<uint8_t> mask = result.plate_mask(i);
+            const uint64_t ink_pixels = static_cast<uint64_t>(
+                std::count(mask.begin(), mask.end(), static_cast<uint8_t>(255)));
+            store->add_plate(std::move(mask));
+
+            PPPlateMeta entry;
+            entry.plate_id = static_cast<uint32_t>(i);
+            entry.ink_name = default_plate_name(i);
+            entry.ink_kind = PP_PLATE_KIND_SPOT;
+            entry.ink_rgb =
+                pack_rgb(pp::ColorManager::lab_to_srgb8(result.centers[i]));
+            entry.coverage_permille = coverage_permille(ink_pixels, total_pixels);
+            meta.push_back(std::move(entry));
+
+            const float progress =
+                0.7F + plate_span * static_cast<float>(i + 1U);
+            job.progress.store(progress, std::memory_order_relaxed);
+            report_progress(cb, job, progress, kStageSeparatePlates, user_data);
+        }
+
+        project->plates = std::move(store);
+        project->plate_meta = std::move(meta);
+        job.progress.store(1.0F, std::memory_order_relaxed);
+        report_progress(cb, job, 1.0F, kStageDone, user_data);
+        pp::set_last_error("");
+        return PP_OK;
     });
 }
 
@@ -289,6 +526,137 @@ PPStatus PP_CALL pp_buffer_get_view(PPPixelBufferHandle buffer,
                                     : PP_PIXEL_FORMAT_RGBA16;
         out_view->data = image.pixels.data();
         out_view->data_size = static_cast<uint64_t>(image.pixels.size());
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_plate_count(PPProjectHandle project,
+                                        uint32_t* out_count) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || out_count == nullptr) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_count: null argument");
+        }
+        *out_count = static_cast<uint32_t>(project->plate_meta.size());
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_plate_info(PPProjectHandle project,
+                                       uint32_t plate_id,
+                                       PPPlateInfo* out_info) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || out_info == nullptr) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_info: null argument");
+        }
+
+        const PPStatus header = check_struct_header(
+            out_info->struct_size, out_info->abi_version, sizeof(PPPlateInfo),
+            "pp_project_plate_info");
+        if (header != PP_OK) {
+            return header;
+        }
+        if (project->plates == nullptr ||
+            plate_id >= project->plate_meta.size()) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_info: plate_id is out of range");
+        }
+
+        const PPPlateMeta& meta = project->plate_meta[plate_id];
+        out_info->plate_id = meta.plate_id;
+        std::memset(out_info->ink_name, 0, sizeof(out_info->ink_name));
+        const size_t copy_length =
+            std::min(meta.ink_name.size(), sizeof(out_info->ink_name) - 1U);
+        std::memcpy(out_info->ink_name, meta.ink_name.data(), copy_length);
+        out_info->ink_kind = meta.ink_kind;
+        out_info->ink_rgb = meta.ink_rgb;
+        out_info->enabled = meta.enabled;
+        out_info->lpi = meta.lpi;
+        out_info->angle_deg = meta.angle_deg;
+        out_info->dot_shape = meta.dot_shape;
+        out_info->coverage_permille = meta.coverage_permille;
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_plate_set_options(
+    PPProjectHandle project, uint32_t plate_id,
+    const PPPlateOptions* options) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || options == nullptr) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_set_options: null argument");
+        }
+
+        const PPStatus header = check_struct_header(
+            options->struct_size, options->abi_version, sizeof(PPPlateOptions),
+            "pp_project_plate_set_options");
+        if (header != PP_OK) {
+            return header;
+        }
+        if (project->plates == nullptr ||
+            plate_id >= project->plate_meta.size()) {
+            return pp::fail(
+                PP_ERR_INVALID_ARG,
+                "pp_project_plate_set_options: plate_id is out of range");
+        }
+        if (options->enabled > 1U) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_set_options: enabled must be 0 or 1");
+        }
+        if (!(options->lpi == 0.0F ||
+              (options->lpi >= kMinLpi && options->lpi <= kMaxLpi))) {
+            return pp::fail(
+                PP_ERR_INVALID_ARG,
+                "pp_project_plate_set_options: lpi must be 0 or within 10..300");
+        }
+        if (!(options->angle_deg >= 0.0F && options->angle_deg < 360.0F)) {
+            return pp::fail(
+                PP_ERR_INVALID_ARG,
+                "pp_project_plate_set_options: angle_deg must be within [0,360)");
+        }
+
+        PPPlateMeta& meta = project->plate_meta[plate_id];
+        meta.enabled = options->enabled;
+        meta.lpi = options->lpi;
+        meta.angle_deg = options->angle_deg;
+        meta.dot_shape = options->dot_shape;
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_plate_proxy(PPProjectHandle project,
+                                        uint32_t plate_id,
+                                        PPPixelBufferHandle* out_buffer) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || out_buffer == nullptr) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_proxy: null argument");
+        }
+        *out_buffer = nullptr;
+        if (project->plates == nullptr ||
+            plate_id >= project->plate_meta.size()) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_proxy: plate_id is out of range");
+        }
+
+        const PPPlateMeta& meta = project->plate_meta[plate_id];
+        pp::ImageBuffer proxy =
+            build_plate_proxy(*project->plates, plate_id, meta.ink_rgb);
+        auto image = std::make_shared<pp::ImageBuffer>(std::move(proxy));
+
+        auto* buffer = new (std::nothrow) PPPixelBuffer_T();
+        if (buffer == nullptr) {
+            return pp::fail(PP_ERR_OUT_OF_MEMORY,
+                            "pp_project_plate_proxy: allocation failed");
+        }
+        buffer->image = std::move(image);
+        *out_buffer = buffer;
         pp::set_last_error("");
         return PP_OK;
     });

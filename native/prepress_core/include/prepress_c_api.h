@@ -105,6 +105,56 @@ typedef struct PPBufferView {
     uint64_t data_size;    /**< Total buffer size in bytes. */
 } PPBufferView;
 
+/* ---- Plate results ----------------------------------------------------- */
+
+/** Hard ceiling on the number of plates one project may expose. */
+#define PP_MAX_PLATES 32u
+
+/** How a plate is produced. */
+typedef enum PPPlateKind {
+    PP_PLATE_KIND_PROCESS = 0,
+    PP_PLATE_KIND_SPOT = 1
+} PPPlateKind;
+
+/**
+ * Describes one plate (separation) of a project.
+ *
+ * Versioned struct: the caller sets `struct_size` to sizeof(PPPlateInfo) and
+ * `abi_version` to PP_ABI_VERSION. `plate_id` is the 0-based index and stays
+ * valid until the next pp_project_separate call.
+ *
+ * Polarity is intentionally absent: every mask in the core is Ink=255 and the
+ * only flip to film polarity (Ink=0) happens inside IPdfWriter.
+ */
+typedef struct PPPlateInfo {
+    uint32_t struct_size;
+    uint32_t abi_version;
+    uint32_t plate_id;
+    char ink_name[64];          /**< NUL-terminated UTF-8 display name. */
+    uint32_t ink_kind;          /**< PPPlateKind value. */
+    uint32_t ink_rgb;           /**< 0x00RRGGBB, display only, never in film. */
+    uint32_t enabled;           /**< 1 = printed, 0 = skipped on export. */
+    float lpi;                  /**< 0 = unset, otherwise 10..300 lines/inch. */
+    float angle_deg;            /**< 0 <= angle < 360. */
+    uint32_t dot_shape;         /**< 0 = default; shape ids arrive in M2. */
+    uint32_t coverage_permille; /**< Ink coverage, 0..1000. */
+} PPPlateInfo;
+
+/**
+ * Editable plate options. Does not re-run separation.
+ *
+ * Versioned struct: the caller sets `struct_size` and `abi_version`.
+ * `dot_shape` is stored as metadata; actual halftone rendering is M2.
+ */
+typedef struct PPPlateOptions {
+    uint32_t struct_size;
+    uint32_t abi_version;
+    uint32_t enabled;  /**< 1 = printed, 0 = skipped on export. */
+    float lpi;         /**< 0 = unset, otherwise 10..300. */
+    float angle_deg;   /**< 0 <= angle < 360. */
+    uint32_t dot_shape;
+} PPPlateOptions;
+
 /* ---- Version / error -------------------------------------------------- */
 
 /** Returns PP_ABI_VERSION compiled into the DLL. */
@@ -145,13 +195,20 @@ PP_API PPStatus PP_CALL pp_project_create(PPEngineHandle engine,
 
 PP_API void PP_CALL pp_project_destroy(PPProjectHandle project);
 
-/* ---- M1 operations (scaffold stubs until their work package lands) ---- */
+/* ---- M1 operations ---------------------------------------------------- */
 
 PP_API PPStatus PP_CALL pp_project_import(PPProjectHandle project,
                                           const char* path_utf8,
                                           PPProgressFn cb, void* user_data,
                                           PPJobHandle* out_job);
 
+/**
+ * Separates the imported image into plates with deterministic K-Means in Lab.
+ *
+ * `params_json` is reserved in ABI v2: pass "{}" (or an empty string) to use
+ * the defaults. Cancellation is cooperative; the job handle is owned by the
+ * project. On success the previous plates are replaced.
+ */
 PP_API PPStatus PP_CALL pp_project_separate(PPProjectHandle project,
                                             const char* params_json,
                                             PPProgressFn cb, void* user_data,
@@ -196,6 +253,40 @@ PP_API PPStatus PP_CALL pp_buffer_get_view(PPPixelBufferHandle buffer,
 
 /** Releases one reference to a pixel buffer. Passing NULL is a no-op. */
 PP_API void PP_CALL pp_buffer_release(PPPixelBufferHandle buffer);
+
+/* ---- Plate results ----------------------------------------------------- */
+
+/**
+ * Returns the number of plates produced by the last separation.
+ * Returns 0 (and PP_OK) when the project has no plates yet.
+ */
+PP_API PPStatus PP_CALL pp_project_plate_count(PPProjectHandle project,
+                                               uint32_t* out_count);
+
+/**
+ * Fills `out_info` for one plate.
+ * Returns PP_ERR_INVALID_ARG when `plate_id` is out of range.
+ */
+PP_API PPStatus PP_CALL pp_project_plate_info(PPProjectHandle project,
+                                              uint32_t plate_id,
+                                              PPPlateInfo* out_info);
+
+/**
+ * Updates enable/LPI/angle/dot-shape metadata without re-separating.
+ * Rejects out-of-range values with PP_ERR_INVALID_ARG.
+ */
+PP_API PPStatus PP_CALL pp_project_plate_set_options(
+    PPProjectHandle project, uint32_t plate_id,
+    const PPPlateOptions* options);
+
+/**
+ * Renders a display-only RGBA8 proxy of one plate (max 1500 px per side).
+ * Ink is blended with white using `ink_rgb`; the internal Ink=255 mask is
+ * untouched. The caller owns one reference and must call pp_buffer_release.
+ */
+PP_API PPStatus PP_CALL pp_project_plate_proxy(PPProjectHandle project,
+                                               uint32_t plate_id,
+                                               PPPixelBufferHandle* out_buffer);
 
 #ifdef __cplusplus
 } /* extern "C" */

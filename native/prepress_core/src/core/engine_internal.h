@@ -4,12 +4,14 @@
 
 #include "core/error.h"
 #include "image/image_buffer.h"
+#include "mask/plate_store.h"
 
 #include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 /**
  * Internal engine state. The C header only exposes an opaque pointer.
@@ -30,12 +32,29 @@ struct PPJob_T {
     std::atomic<float> progress{0.0F};
 };
 
+/** Metadata for one plate; mirrors PPPlateInfo minus the version header. */
+struct PPPlateMeta {
+    uint32_t plate_id = 0;
+    std::string ink_name;
+    uint32_t ink_kind = PP_PLATE_KIND_SPOT;
+    uint32_t ink_rgb = 0;
+    uint32_t enabled = 1;
+    float lpi = 0.0F;
+    float angle_deg = 0.0F;
+    uint32_t dot_shape = 0;
+    uint32_t coverage_permille = 0;
+};
+
 struct PPProject_T {
     PPEngine_T* engine = nullptr;
     PPJob_T job;
     std::string source_path;
     std::shared_ptr<pp::ImageBuffer> image;
     std::shared_ptr<pp::ImageBuffer> proxy;
+
+    /** Full-resolution Ink=255 masks; replaced by every separation. */
+    std::unique_ptr<pp::PlateStore> plates;
+    std::vector<PPPlateMeta> plate_meta;
 };
 
 /**

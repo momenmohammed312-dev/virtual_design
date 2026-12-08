@@ -152,6 +152,11 @@ class PrepressCoreBindings {
       int Function(PPProjectHandle, ffi.Pointer<ffi.Char>, PPProgressFn,
           ffi.Pointer<ffi.Void>, ffi.Pointer<PPJobHandle>)>();
 
+  /// Separates the imported image into plates with deterministic K-Means in Lab.
+  ///
+  /// `params_json` is reserved in ABI v2: pass "{}" (or an empty string) to use
+  /// the defaults. Cancellation is cooperative; the job handle is owned by the
+  /// project. On success the previous plates are replaced.
   PPStatus pp_project_separate(
     PPProjectHandle project,
     ffi.Pointer<ffi.Char> params_json,
@@ -332,6 +337,90 @@ class PrepressCoreBindings {
           'pp_buffer_release');
   late final _pp_buffer_release =
       _pp_buffer_releasePtr.asFunction<void Function(PPPixelBufferHandle)>();
+
+  /// Returns the number of plates produced by the last separation.
+  /// Returns 0 (and PP_OK) when the project has no plates yet.
+  PPStatus pp_project_plate_count(
+    PPProjectHandle project,
+    ffi.Pointer<ffi.Uint32> out_count,
+  ) {
+    return PPStatus.fromValue(_pp_project_plate_count(
+      project,
+      out_count,
+    ));
+  }
+
+  late final _pp_project_plate_countPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(PPProjectHandle,
+              ffi.Pointer<ffi.Uint32>)>>('pp_project_plate_count');
+  late final _pp_project_plate_count = _pp_project_plate_countPtr
+      .asFunction<int Function(PPProjectHandle, ffi.Pointer<ffi.Uint32>)>();
+
+  /// Fills `out_info` for one plate.
+  /// Returns PP_ERR_INVALID_ARG when `plate_id` is out of range.
+  PPStatus pp_project_plate_info(
+    PPProjectHandle project,
+    int plate_id,
+    ffi.Pointer<PPPlateInfo> out_info,
+  ) {
+    return PPStatus.fromValue(_pp_project_plate_info(
+      project,
+      plate_id,
+      out_info,
+    ));
+  }
+
+  late final _pp_project_plate_infoPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(PPProjectHandle, ffi.Uint32,
+              ffi.Pointer<PPPlateInfo>)>>('pp_project_plate_info');
+  late final _pp_project_plate_info = _pp_project_plate_infoPtr.asFunction<
+      int Function(PPProjectHandle, int, ffi.Pointer<PPPlateInfo>)>();
+
+  /// Updates enable/LPI/angle/dot-shape metadata without re-separating.
+  /// Rejects out-of-range values with PP_ERR_INVALID_ARG.
+  PPStatus pp_project_plate_set_options(
+    PPProjectHandle project,
+    int plate_id,
+    ffi.Pointer<PPPlateOptions> options,
+  ) {
+    return PPStatus.fromValue(_pp_project_plate_set_options(
+      project,
+      plate_id,
+      options,
+    ));
+  }
+
+  late final _pp_project_plate_set_optionsPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(PPProjectHandle, ffi.Uint32,
+              ffi.Pointer<PPPlateOptions>)>>('pp_project_plate_set_options');
+  late final _pp_project_plate_set_options =
+      _pp_project_plate_set_optionsPtr.asFunction<
+          int Function(PPProjectHandle, int, ffi.Pointer<PPPlateOptions>)>();
+
+  /// Renders a display-only RGBA8 proxy of one plate (max 1500 px per side).
+  /// Ink is blended with white using `ink_rgb`; the internal Ink=255 mask is
+  /// untouched. The caller owns one reference and must call pp_buffer_release.
+  PPStatus pp_project_plate_proxy(
+    PPProjectHandle project,
+    int plate_id,
+    ffi.Pointer<PPPixelBufferHandle> out_buffer,
+  ) {
+    return PPStatus.fromValue(_pp_project_plate_proxy(
+      project,
+      plate_id,
+      out_buffer,
+    ));
+  }
+
+  late final _pp_project_plate_proxyPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(PPProjectHandle, ffi.Uint32,
+              ffi.Pointer<PPPixelBufferHandle>)>>('pp_project_plate_proxy');
+  late final _pp_project_plate_proxy = _pp_project_plate_proxyPtr.asFunction<
+      int Function(PPProjectHandle, int, ffi.Pointer<PPPixelBufferHandle>)>();
 }
 
 final class PPEngine_T extends ffi.Opaque {}
@@ -370,7 +459,8 @@ enum PPStatus {
       };
 }
 
-/// Pixel layout of a PPPixelBuffer_T view.
+/// ---- Result structs ---------------------------------------------------- */
+/// /** Pixel layout of a PPPixelBuffer_T view.
 enum PPPixelFormat {
   PP_PIXEL_FORMAT_RGBA8(0),
   PP_PIXEL_FORMAT_RGBA16(1);
@@ -458,6 +548,99 @@ final class PPBufferView extends ffi.Struct {
   external int data_size;
 }
 
+/// How a plate is produced.
+enum PPPlateKind {
+  PP_PLATE_KIND_PROCESS(0),
+  PP_PLATE_KIND_SPOT(1);
+
+  final int value;
+  const PPPlateKind(this.value);
+
+  static PPPlateKind fromValue(int value) => switch (value) {
+        0 => PP_PLATE_KIND_PROCESS,
+        1 => PP_PLATE_KIND_SPOT,
+        _ => throw ArgumentError("Unknown value for PPPlateKind: $value"),
+      };
+}
+
+/// Describes one plate (separation) of a project.
+///
+/// Versioned struct: the caller sets `struct_size` to sizeof(PPPlateInfo) and
+/// `abi_version` to PP_ABI_VERSION. `plate_id` is the 0-based index and stays
+/// valid until the next pp_project_separate call.
+///
+/// Polarity is intentionally absent: every mask in the core is Ink=255 and the
+/// only flip to film polarity (Ink=0) happens inside IPdfWriter.
+final class PPPlateInfo extends ffi.Struct {
+  @ffi.Uint32()
+  external int struct_size;
+
+  @ffi.Uint32()
+  external int abi_version;
+
+  @ffi.Uint32()
+  external int plate_id;
+
+  /// < NUL-terminated UTF-8 display name.
+  @ffi.Array.multi([64])
+  external ffi.Array<ffi.Char> ink_name;
+
+  /// < PPPlateKind value.
+  @ffi.Uint32()
+  external int ink_kind;
+
+  /// < 0x00RRGGBB, display only, never in film.
+  @ffi.Uint32()
+  external int ink_rgb;
+
+  /// < 1 = printed, 0 = skipped on export.
+  @ffi.Uint32()
+  external int enabled;
+
+  /// < 0 = unset, otherwise 10..300 lines/inch.
+  @ffi.Float()
+  external double lpi;
+
+  /// < 0 <= angle < 360.
+  @ffi.Float()
+  external double angle_deg;
+
+  /// < 0 = default; shape ids arrive in M2.
+  @ffi.Uint32()
+  external int dot_shape;
+
+  /// < Ink coverage, 0..1000.
+  @ffi.Uint32()
+  external int coverage_permille;
+}
+
+/// Editable plate options. Does not re-run separation.
+///
+/// Versioned struct: the caller sets `struct_size` and `abi_version`.
+/// `dot_shape` is stored as metadata; actual halftone rendering is M2.
+final class PPPlateOptions extends ffi.Struct {
+  @ffi.Uint32()
+  external int struct_size;
+
+  @ffi.Uint32()
+  external int abi_version;
+
+  /// < 1 = printed, 0 = skipped on export.
+  @ffi.Uint32()
+  external int enabled;
+
+  /// < 0 = unset, otherwise 10..300.
+  @ffi.Float()
+  external double lpi;
+
+  /// < 0 <= angle < 360.
+  @ffi.Float()
+  external double angle_deg;
+
+  @ffi.Uint32()
+  external int dot_shape;
+}
+
 typedef PPEngineHandle = ffi.Pointer<PPEngine_T>;
 typedef PPProjectHandle = ffi.Pointer<PPProject_T>;
 
@@ -472,3 +655,5 @@ typedef PPJobHandle = ffi.Pointer<PPJob_T>;
 typedef PPPixelBufferHandle = ffi.Pointer<PPPixelBuffer_T>;
 
 const int PP_ABI_VERSION = 2;
+
+const int PP_MAX_PLATES = 32;
