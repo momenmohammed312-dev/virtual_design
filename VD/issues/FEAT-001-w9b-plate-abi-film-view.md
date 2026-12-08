@@ -1,0 +1,148 @@
+# FEAT-001 — W9b: توسيع ABI للفصل والشبلونات + Film View
+
+> **الحالة:** triaged — الخطة جاهزة، والتنفيذ يبدأ بعد موافقة المالك على الخطوة الأولى.
+> المرجع السلوكي: `VD/research/RESEARCH-001-adobe-spot-separation.md` (الأدلة `E-01…E-38`).
+
+---
+
+## 1. البيانات الأساسية
+
+| الحقل | القيمة |
+|---|---|
+| **الرقم** | FEAT-001 |
+| **العنوان** | W9b — تعداد الشبلونات وخياراتها + معاينة الفيلم + Screen Optimizer |
+| **النوع** | ميزة جديدة (توسيع ABI + واجهة) |
+| **الأولوية** | P1 |
+| **الحالة** | triaged |
+| **الطلب** | المالك — موافقة 2026-12-08 على توسيع ABI (additive) |
+| **التاريخ** | 2026-12-08 |
+| **الفرع** | `core/w9b-plate-abi` (من `core/w8-pdf-export`) |
+| **المرحلة** | M1 |
+
+---
+
+## 2. القيمة والسبب
+
+- **المشكلة التي يحلها:** الخطوة 1 في الواجهة تُنشئ قالب مطبعة فقط. لا يمكن للفني رؤية الشبلونات ولا تعديل LPI/الزاوية ولا تعطيل حبر قبل التصدير — أي أنه لا يستطيع اعتماد الفيلم.
+- **النتيجة المتوقعة:** فتح التصميم → فصل → جدول شبلونات (اسم/تفعيل/LPI/زاوية/شكل النقطة/تغطية) → معاينة فيلم → تصدير PDF. بلا مغادرة التطبيق وبلا RIP.
+- **لو تأجل، ما الضرر؟** يبقى W8 تصديراً أعمى: `pp_project_separate` و`pp_project_export_pdf` ما زالتا `PP_ERR_NOT_IMPLEMENTED`، فلا يوجد منتج قابل للتجربة.
+- **هل يخدم بوابة M1؟** ☑ نعم — هو آخر حزمة قبل بوابة M1.
+
+---
+
+## 3. المتطلبات
+
+**يجب أن يفعل (Must):**
+
+1. **ABI (additive فقط، `PP_ABI_VERSION` يبقى 2):**
+   - `pp_project_plate_count(project, uint32_t* out_count)`
+   - `pp_project_plate_info(project, uint32_t index, PPPlateInfo* out_info)` — نسخة مهيكلة بـ `struct_size` + `abi_version`.
+   - `pp_project_plate_set_options(project, uint32_t index, const PPPlateOptions* options)`
+   - `pp_project_plate_proxy(project, uint32_t index, PPPixelBufferHandle* out_buffer)` — RGBA8 بحد 1500 px.
+   - `pp_project_plate_optimize(project, int32_t mode, PPProgressFn, void*, PPJobHandle*)` — Screen Optimizer (اقتراح دمج/تقليل).
+2. **`PPPlateInfo`:** `plate_id` · `ink_name[64]` UTF-8 · `ink_kind` (process/spot) · `ink_rgb` (0xRRGGBB، للعرض فقط) · `enabled` · `lpi` · `angle_deg` · `dot_shape` · `coverage_permille`.
+   — الحقول مأخوذة من أعمدة جدول Illustrator الستة (`E-39`, `E-40`): أيقونة تفعيل، مربّع لون، اسم، تردد، زاوية، شكل نقطة. `ink_rgb` للواجهة فقط ولا يدخل الفيلم.
+3. **الفصل الحقيقي:** `pp_project_separate` يعمل على الصورة المستوردة (Classificer W4 + K-Means Lab + PlateStore W5) بنفس ترتيب Process ثم Spot، مع `PPJobHandle` للإلغاء التعاوني وتقدّم عبر callback.
+4. **القطبية:** كل الأقنعة داخلياً `Ink=255`؛ القلب الوحيد في `IPdfWriter`.
+5. **الواجهة (خطوة 2):** شريط شبلونات + جدول خيارات + تقدّم/إلغاء + معاينة فيلم (Positive/Negative) عبر CustomPainter يفصل `View/Painter/Scene`.
+6. **l10n:** كل نص عبر `AppLocalizations` (`app_ar.arb` / `app_en.arb`)، وRTL أولاً.
+
+**لا يجب أن يفعل (Out of scope):**
+
+- Halftone الفعلي (LPI/Angle/Dot Shape كمعالجة) — M2. نخزّن القيم فقط.
+- Overprint / Trapping / White Underbase — M2.
+- Solidity / Opacity — مفاهيم 8-bit لا معنى لها في فيلم 1-bit (E-34).
+- Solidity أو أي تسمية من Adobe تُنسخ حرفياً في الـ ABI.
+- أي Python/HTTP/Process.
+
+**قواعد عمل دقيقة:**
+
+- `Px = round(mm × DPI / 25.4)` و`pt = mm × 72 / 25.4` — لا تقريب مبكر (W7).
+- `lpi ∈ [10, 300]` و`angle ∈ [0, 360)` تُفحص في الـ ABI وتُرفض بـ `PP_ERR_INVALID_ARG`.
+- اسم الحبر الفارغ يُرفض في preflight (مطابق لمنطق Duotone، E-38).
+- سقف عدد الشبلونات `PP_MAX_PLATES = 32` → `PP_ERR_LIMIT_EXCEEDED` (استلهام من E-14 لا نسخ الرقم 27).
+- ترتيب الشبلونات: CMYK ثم Spot بترتيب أول ظهور — حتمي وقابل للاختبار.
+
+---
+
+## 4. معايير القبول (Acceptance Criteria)
+
+- [ ] AC1: `pp_project_plate_count` يعيد 0 على مشروع بلا صورة، و`PP_ERR_INVALID_ARG` عند `out_count == NULL`.
+- [ ] AC2: بعد الفصل على تصميم اختباري، `plate_count ≥ 1` وكل `ink_name` غير فارغ، والترتيب مطابق للقاعدة.
+- [ ] AC3: `plate_set_options` بتفعيل/تعطيل و LPI/زاوية يغيّر `PPPlateInfo` فوراً، و`export_pdf` يحترم `enabled=false` (لا صفحة للشبلونة المعطّلة).
+- [ ] AC4: `plate_proxy` يعيد RGBA8 وأبعاده ≤ 1500 px ولا يغيّر الأقنعة الداخلية.
+- [ ] AC5: اختبار قطبية: أقنعة داخلية `Ink=255`، وفيلم PDF `Ink=0` — كلاهما مغطى.
+- [ ] AC6: `PP_ERR_LIMIT_EXCEEDED` عند تجاوز 32 حبراً، ورسالة ARB واضحة في الواجهة.
+- [ ] AC7: واجهة عربية RTL سليمة: الأرقام، النص المختلط، واسم الحبر اللاتيني داخل RTL.
+- [ ] AC8: لا Python/HTTP/`Process` في مسار المنتج.
+- [ ] AC9: Goldens مقابل Python Oracle لأقنعة الفصل (أو مبرر موثق لغيابه).
+- [ ] AC10: قياس فعلي لزمن الفصل على i5-6300U A3/4 ألوان/300 DPI، مسجّل في `PROGRESS.md`.
+- [ ] AC11: `ink_rgb` يعود بقيمة ثابتة لكل شبلونة عبر الاستدعاءات، ولا يؤثر في بايتات الفيلم (اختبار: تغييره في الواجهة لا يغيّر PDF).
+- [ ] الحالات الحدية: صورة شفافة · حبر واحد · 33 حبراً · إلغاء أثناء الفصل · إعادة الفصل بعد تعديل الفرشاة.
+
+---
+
+## 5. الأثر التقني
+
+| البُعد | التقييم |
+|---|---|
+| **الطبقات المتأثرة** | FFI · C++ · UI · Dart/State · PDF · Build |
+| **وحدات PrepressCore** | 4 Separation · 5 Mask · 7 Production · 8 PDF |
+| **يمس الـ ABI؟** | ☑ نعم — **additive**، موافقة المالك 2026-12-08؛ راجع `SOP-03`؛ لا كسر للنسخة 2 |
+| **يمس قطبية الأقنعة؟** | ☑ لا تغيير في القاعدة، لكن ☑ اختبار إلزامي للحالتين |
+| **اعتمادية/ترخيص جديد؟** | ☑ لا |
+| **الذاكرة** | الشبلونات تبقى في C++، ولا يُرسل إلى Dart إلا proxy ≤1500 px؛ سقف 32 شبلونة يمنع الانفجار |
+| **الخيوط** | worker pool `max(1, logical_cores-1)`؛ `cv::setNumThreads(1)` داخل الحلقات |
+| **التراجع** | الوظائف الجديدة additive؛ تعطيل الخطوة 2 في الواجهة يعيد السلوك الحالي |
+
+---
+
+## 6. خطة التنفيذ والاختبار
+
+**خطوات صغيرة قابلة للمراجعة:**
+
+1. **S1 — ABI + PlateStore:** الهيدر (additive) + تطبيقات C++ + selftest في `prepress_cli` (بلا واجهة).
+2. **S2 — Dart FFI bridge:** `lib/core/native/` + اختبارات smoke.
+3. **S3 — الفصل الفعلي:** `pp_project_separate` + تقدّم/إلغاء + CTest.
+4. **S4 — الواجهة:** step-2 (خيارات/تقدّم/إلغاء/شريط شبلونات/معاينة فيلم) + ARB + widget tests.
+5. **S5 — Screen Optimizer:** `pp_project_plate_optimize` + اقتراحات في الواجهة.
+
+كل خطوة: `analyze` + اختبارات + بناء النواة + `--selftest`، ثم عرض النتيجة قبل التالية.
+
+**اختبارات مطلوبة:**
+
+| النوع | الملف | ماذا يغطي |
+|---|---|---|
+| C++ (CTest) | `native/prepress_core/tests/` | count/info/options/proxy/limits/ordering |
+| FFI Smoke | `test/native/` | تحميل + توقيعات جديدة + ABI version |
+| Unit (Dart) | `test/v2/` | Notifier: تفعيل/تعطيل، LPI/زاوية، سقف |
+| Widget | `test/v2/` | step-2 RTL + تقدّم/إلغاء + شريط الشبلونات |
+| Golden vs Python | `test/golden/` | أقنعة الفصل |
+| يدوي | Acrobat/Illustrator | مقاس الفيلم mm + القطبية + العلامات |
+
+**أوامر التحقق:**
+```powershell
+flutter analyze
+flutter test
+powershell -ExecutionPolicy Bypass -File tool/build_native.ps1
+native\prepress_core\build\bin\Release\prepress_cli.exe --selftest
+```
+
+---
+
+## 7. قرار النطاق / التسعير
+
+| البند | القرار |
+|---|---|
+| ما هو داخل الاتفاق الحالي؟ | W9b كاملة ضمن M1 |
+| ما يحتاج إضافة مدفوعة؟ | لا شيء |
+| تقدير الجهد/الجدول | 5 خطوات، كل خطوة جلسة مراجعة |
+| **موافقة المالك** | ☑ موافق على توسيع الـ ABI — 2026-12-08 · ☐ موافق على بدء S1 |
+
+---
+
+## 8. سجل الحالة
+
+| التاريخ | من | التغيير |
+|---|---|---|
+| 2026-12-08 | وكيل | إنشاء الطلب من بحث RESEARCH-001 + PROGRESS W9b |

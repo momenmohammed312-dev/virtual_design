@@ -44,6 +44,8 @@
 - `lib/v2/features/artwork/`: استيراد صور عبر FFI داخل `Isolate.run` بلا مقابض أصلية عبر الـ isolates، منتقي ملفات مقيد بصيغ M1، ومعاينة RGBA8 تفاعلية مع بيانات المصدر وحالة خطأ وإعادة محاولة.
 - `lib/v2/l10n/`: ARB عربي (قالب) وإنجليزي مع `V2Localizations` وتوليد gen-l10n غير nullable، و`l10n.yaml` مستقل عن v1.
 - `test/v2/`: 33 اختباراً — 5 لتنسيق/تحليل الأرقام العربية، 20 لهندسة القالب وnotifier (منها قفل النسبة والحدود)، و8 ودجت (RTL عربي، تبديل اللغة، اختيار المقاس، المقاس المخصص، قفل النسبة، منع الاستيراد بلا اسم، الاستيراد والمعاينة، الخطأ وإعادة المحاولة).
+- `VD/research/RESEARCH-001-adobe-spot-separation.md`: بحث مقارنة سلوكية موثّق بـ 40 دليلاً (`E-01…E-40`) من `Print.aip` و`AIRes.dll` و`IllustratorUI.aip` و`Photoshop.exe` — جدول حبرات Illustrator ستة أعمدة (تفعيل/لون/اسم/تردد/زاوية/شكل نقطة)، سقف 27 Spot، نموذج `Adobe_separate`، وحدود الشاشة القديمة؛ مع جدول قرارات W9b وما لم يُثبت.
+- `VD/issues/FEAT-001-w9b-plate-abi-film-view.md`: خطة W9b بخمس خطوات (ABI additive → جسر Dart → فصل فعلي → واجهة الخطوة 2 → Screen Optimizer) و11 معيار قبول، بعد موافقة المالك على توسيع الـ ABI.
 
 ### Changed
 - `pubspec.yaml`: إضافة `flutter_riverpod: ^3.3.2` (MIT) للواجهة v2 فقط، وتفعيل `flutter.generate` لـ gen-l10n، وإزالة `hive_generator` لأن `analyzer <7` يتعارض مع Riverpod 3 → `test` → `analyzer ≥8`؛ adapters Hive المولّدة تبقى وv1 مجمّد.
