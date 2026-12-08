@@ -82,6 +82,9 @@
   "customHeightLabel": "الارتفاع (مم)",
   "mmUnit": "مم",
   "validationCustomSize": "أدخل مقاساً بين 100 و 2000 مم.",
+  "linkAspectRatio": "قفل نسبة العرض والارتفاع",
+  "unlinkAspectRatio": "إلغاء قفل نسبة العرض والارتفاع",
+  "aspectRatioLockedHint": "النسبة مقفولة — تعديل العرض أو الارتفاع يضبط البُعد الآخر تلقائياً.",
   "pixelValue": "{width} × {height} بكسل",
   "@pixelValue": {
     "placeholders": {

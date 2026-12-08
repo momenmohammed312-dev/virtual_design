@@ -530,6 +530,24 @@ abstract class V2Localizations {
   /// **'أدخل مقاساً بين 100 و 2000 مم.'**
   String get validationCustomSize;
 
+  /// No description provided for @linkAspectRatio.
+  ///
+  /// In ar, this message translates to:
+  /// **'قفل نسبة العرض والارتفاع'**
+  String get linkAspectRatio;
+
+  /// No description provided for @unlinkAspectRatio.
+  ///
+  /// In ar, this message translates to:
+  /// **'إلغاء قفل نسبة العرض والارتفاع'**
+  String get unlinkAspectRatio;
+
+  /// No description provided for @aspectRatioLockedHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'النسبة مقفولة — تعديل العرض أو الارتفاع يضبط البُعد الآخر تلقائياً.'**
+  String get aspectRatioLockedHint;
+
   /// No description provided for @pixelValue.
   ///
   /// In ar, this message translates to:

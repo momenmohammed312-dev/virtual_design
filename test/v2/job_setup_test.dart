@@ -150,5 +150,79 @@ void main() {
       expect(setup.customHeightMm, 400);
       expect(setup.sheetWidthMm, 300);
     });
+
+    test('linked width scales the height with the same ratio', () {
+      final notifier = container.read(jobSetupProvider.notifier);
+      notifier.setCustomWidthMm(500);
+      notifier.setCustomHeightMm(700);
+      notifier.setCustomAspectLocked(true);
+      notifier.setCustomWidthMm(250);
+
+      final setup = container.read(jobSetupProvider);
+      expect(setup.customWidthMm, 250);
+      expect(setup.customHeightMm, closeTo(350, 1e-9));
+      expect(setup.paper, PaperPreset.custom);
+    });
+
+    test('linked height scales the width with the same ratio', () {
+      final notifier = container.read(jobSetupProvider.notifier);
+      notifier.setCustomWidthMm(500);
+      notifier.setCustomHeightMm(700);
+      notifier.setCustomAspectLocked(true);
+      notifier.setCustomHeightMm(1400);
+
+      final setup = container.read(jobSetupProvider);
+      expect(setup.customWidthMm, closeTo(1000, 1e-9));
+      expect(setup.customHeightMm, 1400);
+    });
+
+    test('linked dimensions clamp the dependent side to the sheet range', () {
+      final notifier = container.read(jobSetupProvider.notifier);
+      notifier.setCustomWidthMm(500);
+      notifier.setCustomHeightMm(700);
+      notifier.setCustomAspectLocked(true);
+      notifier.setCustomWidthMm(2000);
+
+      final setup = container.read(jobSetupProvider);
+      expect(setup.customWidthMm, 2000);
+      expect(setup.customHeightMm, JobSetup.maxSheetMm);
+    });
+
+    test('unlocking the ratio lets each dimension change independently', () {
+      final notifier = container.read(jobSetupProvider.notifier);
+      notifier.setCustomWidthMm(500);
+      notifier.setCustomHeightMm(700);
+      notifier.setCustomAspectLocked(true);
+      notifier.setCustomAspectLocked(false);
+      notifier.setCustomWidthMm(300);
+
+      final setup = container.read(jobSetupProvider);
+      expect(setup.customWidthMm, 300);
+      expect(setup.customHeightMm, 700);
+    });
+
+    test('ignores an out-of-range value while the ratio is locked', () {
+      final notifier = container.read(jobSetupProvider.notifier);
+      notifier.setCustomWidthMm(500);
+      notifier.setCustomHeightMm(700);
+      notifier.setCustomAspectLocked(true);
+      notifier.setCustomWidthMm(50);
+
+      final setup = container.read(jobSetupProvider);
+      expect(setup.customWidthMm, 500);
+      expect(setup.customHeightMm, 700);
+    });
+
+    test('the ratio lock survives preset changes', () {
+      final notifier = container.read(jobSetupProvider.notifier);
+      notifier.setCustomAspectLocked(true);
+      notifier.setPaper(PaperPreset.a4);
+      notifier.setPaper(PaperPreset.custom);
+      notifier.setCustomHeightMm(1400);
+
+      final setup = container.read(jobSetupProvider);
+      expect(setup.customAspectLocked, isTrue);
+      expect(setup.customWidthMm, closeTo(1000, 1e-9));
+    });
   });
 }

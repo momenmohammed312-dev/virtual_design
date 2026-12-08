@@ -123,13 +123,40 @@ class JobSetupPanel extends ConsumerWidget {
                           final parsed = parseMm(value);
                           if (parsed != null) {
                             notifier.setCustomWidthMm(parsed);
+                            _syncDependentController(
+                              ref,
+                              customHeightController,
+                              editedWidth: true,
+                              typedValue: parsed,
+                            );
                           }
                         },
                         validator: (value) => _validateCustomSize(
                             value, l10n.validationCustomSize),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      height: 56,
+                      child: Center(
+                        child: IconButton.filledTonal(
+                          onPressed: () => notifier.setCustomAspectLocked(
+                            !setup.customAspectLocked,
+                          ),
+                          isSelected: setup.customAspectLocked,
+                          tooltip: setup.customAspectLocked
+                              ? l10n.unlinkAspectRatio
+                              : l10n.linkAspectRatio,
+                          icon: Icon(
+                            setup.customAspectLocked
+                                ? Icons.link_rounded
+                                : Icons.link_off_rounded,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: TextFormField(
                         controller: customHeightController,
@@ -145,6 +172,12 @@ class JobSetupPanel extends ConsumerWidget {
                           final parsed = parseMm(value);
                           if (parsed != null) {
                             notifier.setCustomHeightMm(parsed);
+                            _syncDependentController(
+                              ref,
+                              customWidthController,
+                              editedWidth: false,
+                              typedValue: parsed,
+                            );
                           }
                         },
                         validator: (value) => _validateCustomSize(
@@ -153,6 +186,16 @@ class JobSetupPanel extends ConsumerWidget {
                     ),
                   ],
                 ),
+                if (setup.customAspectLocked)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(top: 8),
+                    child: Text(
+                      l10n.aspectRatioLockedHint,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  ),
               ],
               const SizedBox(height: 22),
               _FieldLabel(text: l10n.dpiLabel),
@@ -243,6 +286,37 @@ class JobSetupPanel extends ConsumerWidget {
       return message;
     }
     return null;
+  }
+
+  /// Mirrors the notifier-computed dimension into the opposite text field.
+  ///
+  /// Only runs while the ratio lock is on, and only when the typed value was
+  /// accepted, so an out-of-range entry never overwrites the other field.
+  void _syncDependentController(
+    WidgetRef ref,
+    TextEditingController controller, {
+    required bool editedWidth,
+    required double typedValue,
+  }) {
+    final setup = ref.read(jobSetupProvider);
+    if (!setup.customAspectLocked) {
+      return;
+    }
+    final accepted =
+        editedWidth ? setup.customWidthMm : setup.customHeightMm;
+    if (accepted != typedValue) {
+      return;
+    }
+    final linked =
+        editedWidth ? setup.customHeightMm : setup.customWidthMm;
+    final text = formatMm(linked);
+    if (controller.text == text) {
+      return;
+    }
+    controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
   }
 }
 

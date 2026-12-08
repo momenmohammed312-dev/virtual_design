@@ -231,6 +231,16 @@ class V2LocalizationsAr extends V2Localizations {
   String get validationCustomSize => 'أدخل مقاساً بين 100 و 2000 مم.';
 
   @override
+  String get linkAspectRatio => 'قفل نسبة العرض والارتفاع';
+
+  @override
+  String get unlinkAspectRatio => 'إلغاء قفل نسبة العرض والارتفاع';
+
+  @override
+  String get aspectRatioLockedHint =>
+      'النسبة مقفولة — تعديل العرض أو الارتفاع يضبط البُعد الآخر تلقائياً.';
+
+  @override
   String pixelValue(String width, String height) {
     return '$width × $height بكسل';
   }

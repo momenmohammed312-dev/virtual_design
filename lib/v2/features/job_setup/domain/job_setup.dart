@@ -68,6 +68,7 @@ class JobSetup {
     this.paper = PaperPreset.a3,
     this.customWidthMm = 500.0,
     this.customHeightMm = 700.0,
+    this.customAspectLocked = false,
     this.dpi = 300,
     this.marginMm = 10.0,
     this.registrationMarks = true,
@@ -84,6 +85,10 @@ class JobSetup {
   /// Used only when [paper] is [PaperPreset.custom].
   final double customWidthMm;
   final double customHeightMm;
+
+  /// Keeps the custom sheet ratio when either dimension is edited, like the
+  /// constrain-proportions lock in desktop design tools.
+  final bool customAspectLocked;
 
   final int dpi;
   final double marginMm;
@@ -113,6 +118,7 @@ class JobSetup {
     PaperPreset? paper,
     double? customWidthMm,
     double? customHeightMm,
+    bool? customAspectLocked,
     int? dpi,
     double? marginMm,
     bool? registrationMarks,
@@ -123,6 +129,7 @@ class JobSetup {
       paper: paper ?? this.paper,
       customWidthMm: customWidthMm ?? this.customWidthMm,
       customHeightMm: customHeightMm ?? this.customHeightMm,
+      customAspectLocked: customAspectLocked ?? this.customAspectLocked,
       dpi: dpi ?? this.dpi,
       marginMm: marginMm ?? this.marginMm,
       registrationMarks: registrationMarks ?? this.registrationMarks,
@@ -138,6 +145,7 @@ class JobSetup {
             other.paper == paper &&
             other.customWidthMm == customWidthMm &&
             other.customHeightMm == customHeightMm &&
+            other.customAspectLocked == customAspectLocked &&
             other.dpi == dpi &&
             other.marginMm == marginMm &&
             other.registrationMarks == registrationMarks &&
@@ -150,6 +158,7 @@ class JobSetup {
         paper,
         customWidthMm,
         customHeightMm,
+        customAspectLocked,
         dpi,
         marginMm,
         registrationMarks,

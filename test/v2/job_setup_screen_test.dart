@@ -74,6 +74,51 @@ void main() {
     expect(find.textContaining('120 × 180 مم'), findsWidgets);
   });
 
+  testWidgets('locks the custom width-height ratio like a design tool', (
+    tester,
+  ) async {
+    _setDesktopSize(tester);
+    await _pumpApp(tester);
+
+    await tester.tap(find.byType(DropdownButtonFormField<PaperPreset>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مقاس مخصص').last);
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(1), '500');
+    await tester.enterText(fields.at(2), '700');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('قفل نسبة العرض والارتفاع'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'النسبة مقفولة — تعديل العرض أو الارتفاع يضبط البُعد الآخر تلقائياً.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.enterText(fields.at(2), '1400');
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<TextFormField>(fields.at(1)).controller?.text,
+      '1000',
+    );
+    expect(find.textContaining('1000 × 1400 مم'), findsWidgets);
+
+    await tester.tap(find.byTooltip('إلغاء قفل نسبة العرض والارتفاع'));
+    await tester.pumpAndSettle();
+    await tester.enterText(fields.at(2), '700');
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<TextFormField>(fields.at(1)).controller?.text,
+      '1000',
+    );
+  });
+
   testWidgets('import is blocked until the job name is filled', (tester) async {
     _setDesktopSize(tester);
     final picker = _FakePicker();

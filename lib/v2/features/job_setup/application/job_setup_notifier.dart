@@ -18,27 +18,58 @@ class JobSetupNotifier extends Notifier<JobSetup> {
   }
 
   void setCustomWidthMm(double value) {
-    if (!value.isFinite ||
-        value < JobSetup.minSheetMm ||
-        value > JobSetup.maxSheetMm) {
+    if (!_isSheetSize(value)) {
       return;
     }
     state = state.copyWith(
       paper: PaperPreset.custom,
       customWidthMm: value,
+      customHeightMm: state.customAspectLocked
+          ? _linkedDimension(value, state.customWidthMm, state.customHeightMm)
+          : state.customHeightMm,
     );
   }
 
   void setCustomHeightMm(double value) {
-    if (!value.isFinite ||
-        value < JobSetup.minSheetMm ||
-        value > JobSetup.maxSheetMm) {
+    if (!_isSheetSize(value)) {
       return;
     }
     state = state.copyWith(
       paper: PaperPreset.custom,
       customHeightMm: value,
+      customWidthMm: state.customAspectLocked
+          ? _linkedDimension(value, state.customHeightMm, state.customWidthMm)
+          : state.customWidthMm,
     );
+  }
+
+  void setCustomAspectLocked(bool value) {
+    state = state.copyWith(customAspectLocked: value);
+  }
+
+  /// Scales [other] from [typed] / [previousTyped], clamped to the sheet range.
+  ///
+  /// The clamp only guards the dependent side; the typed value was already
+  /// validated, so the ratio breaks only when the other side would leave the
+  /// supported 100–2000 mm window.
+  static double _linkedDimension(
+    double typed,
+    double previousTyped,
+    double other,
+  ) {
+    if (previousTyped <= 0) {
+      return other;
+    }
+    final linked = typed * other / previousTyped;
+    return linked
+        .clamp(JobSetup.minSheetMm, JobSetup.maxSheetMm)
+        .toDouble();
+  }
+
+  static bool _isSheetSize(double value) {
+    return value.isFinite &&
+        value >= JobSetup.minSheetMm &&
+        value <= JobSetup.maxSheetMm;
   }
 
   void setDpi(int value) {

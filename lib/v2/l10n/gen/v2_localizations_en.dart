@@ -233,6 +233,16 @@ class V2LocalizationsEn extends V2Localizations {
   String get validationCustomSize => 'Enter a size between 100 and 2000 mm.';
 
   @override
+  String get linkAspectRatio => 'Lock width–height ratio';
+
+  @override
+  String get unlinkAspectRatio => 'Unlock width–height ratio';
+
+  @override
+  String get aspectRatioLockedHint =>
+      'Ratio locked — editing width or height updates the other dimension.';
+
+  @override
   String pixelValue(String width, String height) {
     return '$width × $height px';
   }
