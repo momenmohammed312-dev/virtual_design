@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:typed_data';
@@ -68,11 +69,46 @@ class PrepressCoreLoadException implements Exception {
   }
 }
 
+/// Byte offset of `PPPlateInfo.ink_name` (after struct_size, abi_version and
+/// plate_id). Guarded by `test/native/prepress_core_plate_test.dart`; update it
+/// together with the C header.
+const int _plateInkNameOffset = 12;
+
+/// Capacity of `PPPlateInfo.ink_name` in bytes.
+const int _plateInkNameCapacity = 64;
+
+/// Reads the NUL-terminated UTF-8 name out of a filled `PPPlateInfo`.
+String _readPlateInkName(ffi.Pointer<PPPlateInfo> info) {
+  final bytes = info
+      .cast<ffi.Uint8>()
+      .asTypedList(_plateInkNameOffset + _plateInkNameCapacity)
+      .sublist(
+          _plateInkNameOffset, _plateInkNameOffset + _plateInkNameCapacity);
+  final terminator = bytes.indexOf(0);
+  final visible = terminator < 0 ? bytes : bytes.sublist(0, terminator);
+  return utf8.decode(visible, allowMalformed: true);
+}
+
+/// Maps a native PPPlateKind value onto the public Dart enum.
+PrepressInkKind _toInkKind(int value) {
+  if (value == PPPlateKind.PP_PLATE_KIND_PROCESS.value) {
+    return PrepressInkKind.process;
+  }
+  if (value == PPPlateKind.PP_PLATE_KIND_SPOT.value) {
+    return PrepressInkKind.spot;
+  }
+  throw PrepressCoreException(
+    'pp_project_plate_info',
+    PrepressStatus.internal,
+    'Unknown PPPlateKind value $value.',
+  );
+}
+
 /// In-process bridge to the PrepressCore C ABI (v2).
 ///
-/// This class covers the W1 lifecycle and the W2 image import/proxy. Separation,
-/// mask editing, and PDF export are added by their work packages (W3-W8); until
-/// then the corresponding C stubs return PP_ERR_NOT_IMPLEMENTED.
+/// Covers the W1 lifecycle, the W2 image import/proxy, and the W9b plate
+/// separation ABI. Mask editing and PDF export are added by their work packages;
+/// until then the corresponding C stubs return PP_ERR_NOT_IMPLEMENTED.
 final class PrepressCore {
   PrepressCore._(this._bindings, this.libraryPath);
 
@@ -253,6 +289,94 @@ final class PrepressProxy {
   final Uint8List rgbaBytes;
 }
 
+/// How a plate is produced (mirrors PPPlateKind).
+enum PrepressInkKind {
+  /// A process ink (CMYK); not produced by the M1 separator yet.
+  process,
+
+  /// A spot ink separated from the source artwork.
+  spot,
+}
+
+/// Metadata for one separated plate.
+///
+/// The plate keeps the canonical `Ink = 255` mask inside the core; the only
+/// flip to film polarity (`Ink = 0`) happens in the PDF writer. [inkRgb] is a
+/// display colour for swatches and proxies, never film data.
+final class PrepressPlateInfo {
+  const PrepressPlateInfo({
+    required this.plateId,
+    required this.inkName,
+    required this.inkKind,
+    required this.inkRgb,
+    required this.enabled,
+    required this.lpi,
+    required this.angleDeg,
+    required this.dotShape,
+    required this.coveragePermille,
+  });
+
+  /// 0-based index, valid until the next separation or import.
+  final int plateId;
+
+  /// Display name, `Spot N` until renaming lands.
+  final String inkName;
+
+  final PrepressInkKind inkKind;
+
+  /// `0x00RRGGBB` display colour.
+  final int inkRgb;
+
+  /// 1 = printed, 0 = skipped on export.
+  final bool enabled;
+
+  /// Halftone frequency in lines/inch; 0 means unset.
+  final double lpi;
+
+  /// Screen angle in degrees, `0 <= angle < 360`.
+  final double angleDeg;
+
+  /// Halftone dot shape id; 0 = default (rendering arrives in M2).
+  final int dotShape;
+
+  /// Ink coverage, 0..1000 permille.
+  final int coveragePermille;
+
+  /// Coverage as a 0..1 fraction.
+  double get coverage => coveragePermille / 1000.0;
+
+  /// `#RRGGBB` for UI swatches.
+  String get inkHex =>
+      '#${inkRgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
+  @override
+  String toString() => 'PrepressPlateInfo($plateId, "$inkName", '
+      '${inkKind.name}, $inkHex, lpi: $lpi, angle: $angleDeg, '
+      'coverage: $coveragePermille‰)';
+}
+
+/// Editable per-plate metadata; changing it does not re-run separation.
+final class PrepressPlateOptions {
+  const PrepressPlateOptions({
+    this.enabled = true,
+    this.lpi = 0,
+    this.angleDeg = 0,
+    this.dotShape = 0,
+  });
+
+  /// 1 = printed, 0 = skipped on export.
+  final bool enabled;
+
+  /// 0 (unset) or 10..300 lines/inch.
+  final double lpi;
+
+  /// `0 <= angle < 360`.
+  final double angleDeg;
+
+  /// Halftone dot shape id (rendering arrives in M2).
+  final int dotShape;
+}
+
 /// Owns a `PPEngineHandle`.
 ///
 /// Destroy every project created from this engine before calling [dispose].
@@ -372,52 +496,195 @@ final class PrepressProject {
     _ensureAlive();
 
     final outBuffer = calloc<PPPixelBufferHandle>();
-    final view = calloc<PPBufferView>();
     try {
       final status = _core._bindings.pp_project_get_proxy(_handle, outBuffer);
       if (status != PPStatus.PP_OK) {
         throw _core._failure('pp_project_get_proxy', status.value);
       }
+      return _copyBuffer(outBuffer.value, 'pp_project_get_proxy');
+    } finally {
+      calloc.free(outBuffer);
+    }
+  }
 
-      final buffer = outBuffer.value;
-      if (buffer == ffi.nullptr) {
-        throw PrepressCoreException(
-          'pp_project_get_proxy',
-          PrepressStatus.internal,
-          'The native core returned PP_OK with a null buffer handle.',
-        );
-      }
+  /// Runs deterministic separation and returns the new plate list.
+  ///
+  /// The old plates are replaced on success. [paramsJson] is reserved in ABI
+  /// v2: only `''` or `'{}'` are accepted; anything else throws.
+  List<PrepressPlateInfo> separate({String paramsJson = '{}'}) {
+    _ensureAlive();
 
-      try {
-        view.ref.struct_size = ffi.sizeOf<PPBufferView>();
-        view.ref.abi_version = PrepressCore.expectedAbiVersion;
-        final viewStatus = _core._bindings.pp_buffer_get_view(buffer, view);
-        if (viewStatus != PPStatus.PP_OK) {
-          throw _core._failure('pp_buffer_get_view', viewStatus.value);
-        }
-
-        final bufferView = view.ref;
-        if (bufferView.format != PPPixelFormat.PP_PIXEL_FORMAT_RGBA8.value) {
-          throw PrepressCoreException(
-            'pp_buffer_get_view',
-            PrepressStatus.internal,
-            'The proxy must be RGBA8 but the core reported '
-                '${bufferView.format}.',
-          );
-        }
-
-        final bytes = bufferView.data.asTypedList(bufferView.data_size);
-        return PrepressProxy(
-          width: bufferView.width,
-          height: bufferView.height,
-          rgbaBytes: Uint8List.fromList(bytes),
-        );
-      } finally {
-        _core._bindings.pp_buffer_release(buffer);
+    final params = paramsJson.toNativeUtf8();
+    final outJob = calloc<PPJobHandle>();
+    try {
+      final status = _core._bindings.pp_project_separate(
+        _handle,
+        params.cast<ffi.Char>(),
+        ffi.nullptr,
+        ffi.nullptr,
+        outJob,
+      );
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_separate', status.value);
       }
     } finally {
-      calloc.free(view);
+      calloc.free(outJob);
+      malloc.free(params);
+    }
+    return plates;
+  }
+
+  /// Number of plates produced by the last separation (0 before separating).
+  int get plateCount {
+    _ensureAlive();
+
+    final out = calloc<ffi.Uint32>();
+    try {
+      final status = _core._bindings.pp_project_plate_count(_handle, out);
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_plate_count', status.value);
+      }
+      return out.value;
+    } finally {
+      calloc.free(out);
+    }
+  }
+
+  /// Metadata for every plate, ordered dark to light as separated.
+  List<PrepressPlateInfo> get plates {
+    _ensureAlive();
+
+    final count = plateCount;
+    return List<PrepressPlateInfo>.generate(
+      count,
+      plateInfo,
+      growable: false,
+    );
+  }
+
+  /// Metadata for a single plate.
+  ///
+  /// Throws [PrepressCoreException] when [plateId] is out of range.
+  PrepressPlateInfo plateInfo(int plateId) {
+    _ensureAlive();
+
+    final out = calloc<PPPlateInfo>();
+    try {
+      out.ref.struct_size = ffi.sizeOf<PPPlateInfo>();
+      out.ref.abi_version = PrepressCore.expectedAbiVersion;
+      final status = _core._bindings.pp_project_plate_info(
+        _handle,
+        plateId,
+        out,
+      );
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_plate_info', status.value);
+      }
+
+      final info = out.ref;
+      return PrepressPlateInfo(
+        plateId: info.plate_id,
+        inkName: _readPlateInkName(out),
+        inkKind: _toInkKind(info.ink_kind),
+        inkRgb: info.ink_rgb,
+        enabled: info.enabled != 0,
+        lpi: info.lpi,
+        angleDeg: info.angle_deg,
+        dotShape: info.dot_shape,
+        coveragePermille: info.coverage_permille,
+      );
+    } finally {
+      calloc.free(out);
+    }
+  }
+
+  /// Updates enable/LPI/angle/dot-shape metadata without re-separating.
+  ///
+  /// Throws [PrepressCoreException] for an out-of-range [plateId] or an
+  /// invalid option value (LPI outside 0/10..300, angle outside `[0, 360)`).
+  void setPlateOptions(int plateId, PrepressPlateOptions options) {
+    _ensureAlive();
+
+    final out = calloc<PPPlateOptions>();
+    try {
+      out.ref
+        ..struct_size = ffi.sizeOf<PPPlateOptions>()
+        ..abi_version = PrepressCore.expectedAbiVersion
+        ..enabled = options.enabled ? 1 : 0
+        ..lpi = options.lpi
+        ..angle_deg = options.angleDeg
+        ..dot_shape = options.dotShape;
+      final status = _core._bindings.pp_project_plate_set_options(
+        _handle,
+        plateId,
+        out,
+      );
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_plate_set_options', status.value);
+      }
+    } finally {
+      calloc.free(out);
+    }
+  }
+
+  /// Copies a display-only RGBA8 proxy of one plate (max 1500 px per side).
+  ///
+  /// Ink is blended with white using the plate's ink colour; the stored
+  /// `Ink = 255` mask is not modified.
+  PrepressProxy readPlateProxy(int plateId) {
+    _ensureAlive();
+
+    final outBuffer = calloc<PPPixelBufferHandle>();
+    try {
+      final status =
+          _core._bindings.pp_project_plate_proxy(_handle, plateId, outBuffer);
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_plate_proxy', status.value);
+      }
+      return _copyBuffer(outBuffer.value, 'pp_project_plate_proxy');
+    } finally {
       calloc.free(outBuffer);
+    }
+  }
+
+  /// Reads `buffer` as RGBA8, releases it, and copies the pixels into Dart.
+  PrepressProxy _copyBuffer(PPPixelBufferHandle buffer, String operation) {
+    if (buffer == ffi.nullptr) {
+      throw PrepressCoreException(
+        operation,
+        PrepressStatus.internal,
+        'The native core returned PP_OK with a null buffer handle.',
+      );
+    }
+
+    final view = calloc<PPBufferView>();
+    try {
+      view.ref.struct_size = ffi.sizeOf<PPBufferView>();
+      view.ref.abi_version = PrepressCore.expectedAbiVersion;
+      final viewStatus = _core._bindings.pp_buffer_get_view(buffer, view);
+      if (viewStatus != PPStatus.PP_OK) {
+        throw _core._failure('pp_buffer_get_view', viewStatus.value);
+      }
+
+      final bufferView = view.ref;
+      if (bufferView.format != PPPixelFormat.PP_PIXEL_FORMAT_RGBA8.value) {
+        throw PrepressCoreException(
+          'pp_buffer_get_view',
+          PrepressStatus.internal,
+          'The proxy must be RGBA8 but the core reported '
+              '${bufferView.format}.',
+        );
+      }
+
+      final bytes = bufferView.data.asTypedList(bufferView.data_size);
+      return PrepressProxy(
+        width: bufferView.width,
+        height: bufferView.height,
+        rgbaBytes: Uint8List.fromList(bytes),
+      );
+    } finally {
+      calloc.free(view);
+      _core._bindings.pp_buffer_release(buffer);
     }
   }
 

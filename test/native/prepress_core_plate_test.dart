@@ -1,0 +1,305 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:virtual_design/core/native/prepress_core.dart';
+
+/// W9b S2: exercises the Dart bridge over the plate separation ABI.
+///
+/// Precondition: `powershell -ExecutionPolicy Bypass -File tool/build_native.ps1`
+/// has produced `native/prepress_core/build/bin/<Config>/prepress_core.dll`, or
+/// `VD_PREPRESS_CORE_DLL` points to it.
+void main() {
+  group('PrepressProject W9b plates', () {
+    late PrepressCore core;
+    late PrepressEngine engine;
+    late Directory tempDir;
+    late File paletteFile;
+    late File wideFile;
+
+    setUpAll(() {
+      core = PrepressCore.open();
+      engine = core.createEngine(
+        maxThreads: 3,
+        ramBudgetBytes: 1024 * 1024 * 1024,
+      );
+      tempDir = Directory.systemTemp.createTempSync('vd_w9b_plates_');
+      wideFile = File(p.join(tempDir.path, 'wide_2000x4.bmp'))
+        ..writeAsBytesSync(_buildBmp(2000, 4, (x, y) {
+          return x < 1000 ? 0x000000 : 0xFFFFFF;
+        }));
+      paletteFile = File(p.join(tempDir.path, 'palette_8x8.bmp'))
+        ..writeAsBytesSync(_buildBmp(8, 8, (x, y) {
+          if (x < 4 && y < 4) {
+            return 0x000000; // black
+          }
+          if (x >= 4 && y < 4) {
+            return 0xFF0000; // red
+          }
+          if (x < 4) {
+            return 0x00A000; // green
+          }
+          return 0xFFFFFF; // paper
+        }));
+    });
+
+    tearDownAll(() {
+      engine.dispose();
+      tempDir.deleteSync(recursive: true);
+    });
+
+    PrepressProject newProject() {
+      final project = engine.createProject();
+      addTearDown(project.dispose);
+      return project;
+    }
+
+    test('reports zero plates before separation', () {
+      final project = newProject();
+
+      expect(project.plateCount, 0);
+      expect(project.plates, isEmpty);
+      expect(
+        () => project.plateInfo(0),
+        throwsA(
+          isA<PrepressCoreException>().having(
+            (error) => error.status,
+            'status',
+            PrepressStatus.invalidArgument,
+          ),
+        ),
+      );
+    });
+
+    test('refuses to separate without an imported image', () {
+      final project = newProject();
+
+      expect(
+        () => project.separate(),
+        throwsA(
+          isA<PrepressCoreException>().having(
+            (error) => error.status,
+            'status',
+            PrepressStatus.invalidArgument,
+          ),
+        ),
+      );
+    });
+
+    test('separates an imported palette into plate metadata', () {
+      final project = newProject();
+      project.importImage(paletteFile.path);
+
+      final plates = project.separate();
+
+      expect(plates, isNotEmpty);
+      expect(plates.length, lessThanOrEqualTo(32));
+      expect(project.plateCount, plates.length);
+      expect(project.plates, hasLength(plates.length));
+
+      for (var i = 0; i < plates.length; i++) {
+        final plate = plates[i];
+        expect(plate.plateId, i);
+        expect(plate.inkName, matches(RegExp(r'^Spot \d+$')));
+        expect(plate.inkKind, PrepressInkKind.spot);
+        expect(plate.inkRgb, inInclusiveRange(0, 0xFFFFFF));
+        expect(plate.enabled, isTrue);
+        expect(plate.lpi, 0);
+        expect(plate.angleDeg, 0);
+        expect(plate.dotShape, 0);
+        expect(plate.coveragePermille, inInclusiveRange(1, 1000));
+        expect(plate.coverage, closeTo(plate.coveragePermille / 1000.0, 1e-9));
+        expect(plate.inkHex, matches(RegExp(r'^#[0-9A-F]{6}$')));
+      }
+
+      // Black, red and green inks; the white quadrant is substrate.
+      expect(plates.length, inInclusiveRange(1, 4));
+      expect(plates.first.inkName, 'Spot 1');
+    });
+
+    test('rejects reserved separation params instead of ignoring them', () {
+      final project = newProject();
+      project.importImage(paletteFile.path);
+
+      expect(
+        () => project.separate(paramsJson: '{"max_colors":4}'),
+        throwsA(
+          isA<PrepressCoreException>().having(
+            (error) => error.status,
+            'status',
+            PrepressStatus.invalidArgument,
+          ),
+        ),
+      );
+      expect(project.plateCount, 0);
+    });
+
+    test('round-trips plate options without re-separating', () {
+      final project = newProject();
+      project.importImage(paletteFile.path);
+      project.separate();
+
+      project.setPlateOptions(
+        0,
+        const PrepressPlateOptions(
+          enabled: false,
+          lpi: 175,
+          angleDeg: 45,
+          dotShape: 1,
+        ),
+      );
+
+      final updated = project.plateInfo(0);
+      expect(updated.enabled, isFalse);
+      expect(updated.lpi, 175);
+      expect(updated.angleDeg, 45);
+      expect(updated.dotShape, 1);
+      // Other plates keep their defaults.
+      expect(project.plateInfo(1).enabled, isTrue);
+    });
+
+    test('rejects out-of-range plate options and plate ids', () {
+      final project = newProject();
+      project.importImage(paletteFile.path);
+      project.separate();
+
+      Matcher invalidArgument() => throwsA(
+            isA<PrepressCoreException>().having(
+              (error) => error.status,
+              'status',
+              PrepressStatus.invalidArgument,
+            ),
+          );
+
+      expect(
+        () => project.setPlateOptions(
+          0,
+          const PrepressPlateOptions(lpi: 5),
+        ),
+        invalidArgument(),
+      );
+      expect(
+        () => project.setPlateOptions(
+          0,
+          const PrepressPlateOptions(angleDeg: 360),
+        ),
+        invalidArgument(),
+      );
+      expect(
+        () => project.setPlateOptions(
+          project.plateCount,
+          const PrepressPlateOptions(),
+        ),
+        invalidArgument(),
+      );
+      expect(() => project.plateInfo(project.plateCount), invalidArgument());
+    });
+
+    test('renders a display proxy for one plate', () {
+      final project = newProject();
+      project.importImage(paletteFile.path);
+      project.separate();
+
+      final proxy = project.readPlateProxy(0);
+
+      expect(proxy.width, 8);
+      expect(proxy.height, 8);
+      expect(proxy.rgbaBytes, hasLength(8 * 8 * 4));
+      for (var i = 3; i < proxy.rgbaBytes.length; i += 4) {
+        expect(proxy.rgbaBytes[i], 255);
+      }
+      // The black quadrant must render darker than the paper quadrant.
+      final blackPixel = _pixelAt(proxy, 1, 1);
+      final paperPixel = _pixelAt(proxy, 6, 6);
+      expect(blackPixel, isNot(paperPixel));
+
+      // Reading a proxy must not mutate the stored mask or its metadata.
+      final before = project.plateInfo(0);
+      final again = project.readPlateProxy(0);
+      expect(again.rgbaBytes, orderedEquals(proxy.rgbaBytes));
+      expect(project.plateInfo(0).coveragePermille, before.coveragePermille);
+      expect(project.plateInfo(0).inkRgb, before.inkRgb);
+    });
+
+    test('caps the plate proxy at 1500 px per side', () {
+      final project = newProject();
+      project.importImage(wideFile.path);
+      project.separate();
+
+      final proxy = project.readPlateProxy(0);
+
+      expect(proxy.width, 1500);
+      expect(proxy.height, 3);
+      expect(proxy.rgbaBytes, hasLength(1500 * 3 * 4));
+    });
+
+    test('rejects a proxy request for an unknown plate', () {
+      final project = newProject();
+      project.importImage(paletteFile.path);
+      project.separate();
+
+      expect(
+        () => project.readPlateProxy(project.plateCount),
+        throwsA(
+          isA<PrepressCoreException>().having(
+            (error) => error.status,
+            'status',
+            PrepressStatus.invalidArgument,
+          ),
+        ),
+      );
+    });
+
+    test('a re-import invalidates the previous plates', () {
+      final project = newProject();
+      project.importImage(paletteFile.path);
+      project.separate();
+      expect(project.plateCount, greaterThan(0));
+
+      project.importImage(paletteFile.path);
+
+      expect(project.plateCount, 0);
+      expect(project.plates, isEmpty);
+    });
+  });
+}
+
+/// Returns `(r, g, b)` of one RGBA8 pixel packed as 0xRRGGBB.
+int _pixelAt(PrepressProxy proxy, int x, int y) {
+  final offset = (y * proxy.width + x) * 4;
+  final bytes = proxy.rgbaBytes;
+  return (bytes[offset] << 16) | (bytes[offset + 1] << 8) | bytes[offset + 2];
+}
+
+/// Builds an uncompressed 24-bit BMP (bottom-up) with `rgb(x, y)` pixels.
+Uint8List _buildBmp(int width, int height, int Function(int x, int y) rgb) {
+  final rowBytes = (width * 3 + 3) & ~3;
+  final pixelBytes = rowBytes * height;
+  final data = ByteData(54 + pixelBytes)
+    ..setUint8(0, 0x42) // 'B'
+    ..setUint8(1, 0x4D) // 'M'
+    ..setUint32(2, 54 + pixelBytes, Endian.little)
+    ..setUint32(10, 54, Endian.little)
+    ..setUint32(14, 40, Endian.little)
+    ..setInt32(18, width, Endian.little)
+    ..setInt32(22, height, Endian.little)
+    ..setUint16(26, 1, Endian.little) // planes
+    ..setUint16(28, 24, Endian.little) // bits per pixel
+    ..setUint32(34, pixelBytes, Endian.little)
+    ..setInt32(38, 2835, Endian.little) // ~72 DPI
+    ..setInt32(42, 2835, Endian.little);
+
+  for (var y = 0; y < height; y++) {
+    final sourceY = height - 1 - y; // BMP rows are bottom-up.
+    for (var x = 0; x < width; x++) {
+      final color = rgb(x, sourceY);
+      final offset = 54 + y * rowBytes + x * 3;
+      data
+        ..setUint8(offset, color & 0xFF)
+        ..setUint8(offset + 1, (color >> 8) & 0xFF)
+        ..setUint8(offset + 2, (color >> 16) & 0xFF);
+    }
+  }
+  return data.buffer.asUint8List();
+}
