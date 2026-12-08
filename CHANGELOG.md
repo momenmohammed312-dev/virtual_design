@@ -44,6 +44,10 @@
 - `lib/v2/features/artwork/`: استيراد صور عبر FFI داخل `Isolate.run` بلا مقابض أصلية عبر الـ isolates، منتقي ملفات مقيد بصيغ M1، ومعاينة RGBA8 تفاعلية مع بيانات المصدر وحالة خطأ وإعادة محاولة.
 - `lib/v2/l10n/`: ARB عربي (قالب) وإنجليزي مع `V2Localizations` وتوليد gen-l10n غير nullable، و`l10n.yaml` مستقل عن v1.
 - `test/v2/`: 33 اختباراً — 5 لتنسيق/تحليل الأرقام العربية، 20 لهندسة القالب وnotifier (منها قفل النسبة والحدود)، و8 ودجت (RTL عربي، تبديل اللغة، اختيار المقاس، المقاس المخصص، قفل النسبة، منع الاستيراد بلا اسم، الاستيراد والمعاينة، الخطأ وإعادة المحاولة).
+- C ABI v2 (إضافة متوافقة، بلا bump): `PP_MAX_PLATES`، `PPPlateKind`، `PPPlateInfo`، `PPPlateOptions`، و`pp_project_plate_count/info/set_options/proxy` — تعداد الشبلونات وتفعيلها وLPI/الزاوية/شكل النقطة وتغطيتها، مع `struct_size`/`abi_version` لكل هيكل.
+- `pp_project_separate`: فصل فعلي حتمي (K-Means++ في Lab، بذرة 42) إلى أقنعة Ink=255 كاملة الدقة داخل `PlateStore`، مع تقدّم/إلغاء، وتسمية `Spot N` من الأغمق للأفتح، وتغطية permille، وإعادة الاستيراد تُبطل الشبلونات.
+- `ColorManager::lab_to_srgb8`: تحويل لون الحبر إلى sRGB للعرض فقط، ومعاينة الشبلونة RGBA8 بمتوسط مساحي وسقف 1500 px.
+- `prepress_cli --selftest`: 99/99 فحصاً (كان 61) — يغطي الفصل، حدود الخيارات، ABI mismatch، سقف المعاينة، وإبطال الشبلونات بعد إعادة الاستيراد.
 - `VD/research/RESEARCH-001-adobe-spot-separation.md`: بحث مقارنة سلوكية موثّق بـ 40 دليلاً (`E-01…E-40`) من `Print.aip` و`AIRes.dll` و`IllustratorUI.aip` و`Photoshop.exe` — جدول حبرات Illustrator ستة أعمدة (تفعيل/لون/اسم/تردد/زاوية/شكل نقطة)، سقف 27 Spot، نموذج `Adobe_separate`، وحدود الشاشة القديمة؛ مع جدول قرارات W9b وما لم يُثبت.
 - `VD/issues/FEAT-001-w9b-plate-abi-film-view.md`: خطة W9b بخمس خطوات (ABI additive → جسر Dart → فصل فعلي → واجهة الخطوة 2 → Screen Optimizer) و11 معيار قبول، بعد موافقة المالك على توسيع الـ ABI.
 

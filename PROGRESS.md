@@ -54,7 +54,7 @@
 | W7 | PrintGeometry (mm/DPI) + Registration Marks | ✅ مكتمل | تحويلات دقيقة mm↔px↔pt · A4/A3/A3+ · هامش طباعة · تمركز aspect-preserving · علامات `+`/دوائر Vector خارج منطقة التصميم · 83 فحص CTest |
 | W8 | IPdfWriter + LibHaruWriter + 1-bit + Preflight | ✅ مكتمل | libharu 2.4.6 · تعبئة MSB-first مع حشو الصفوف · PDF 1-bit DeviceGray وCCITT G4 · `BlackIs1` مفصول لكل شبلونة (Positive=الأسود حبر، Negative=معكوس) · علامات تسجيل Vector · ترويسة `Job | Plate # | Ink | LPI | Angle` · تحذير `DPI/LPI < 8` · مسارات عربية عبر الذاكرة · 44/44 فحص CTest · بلا تغيير في الـ ABI |
 | W9a | UI v2 RTL: الهيكل + قالب المطبعة + الاستيراد والمعاينة | ✅ مكتمل | Riverpod 3.3.2 · مقاسات A4/A3/A3+/SRA3 و25×35/35×50/50×70/60×90/70×100/100×140 + مخصص 100–2000 مم · قفل نسبة العرض/الارتفاع (Constrain Proportions) · l10n ARB ar/en · 33 اختبار v2 · بلا ABI |
-| W9b | Film View + Film Positive + Layers + Screen Optimizer | ⏳ جاهز لبدء S1 | موافقة المالك 2026-12-08 على توسيع ABI (additive) · بحث المقارنة `VD/research/RESEARCH-001-adobe-spot-separation.md` وخطة `VD/issues/FEAT-001-w9b-plate-abi-film-view.md` جاهزان · التنفيذ بعد إشارة البدء |
+| W9b | Film View + Film Positive + Layers + Screen Optimizer | 🟡 جارٍ — S1 مكتمل | موافقة ABI 2026-12-08 · S1: هيدر additive + فصل K-Means فعلي + تعداد/خيارات/معاينة شبلونة + selftest 99/99 · التالي: S2 جسر Dart |
 | W10 | prepress_bench + Golden Tests + قياس i5-6300U | ⛔ | بعد W2–W8 |
 
 ---
@@ -108,7 +108,7 @@
 | البوابة | الأمر | النتيجة الفعلية |
 |---|---|---|
 | بناء النواة | `tool/build_native.ps1` | ✅ CMake + MSVC 19.44 + vcpkg `x64-windows-static-md` · `prepress_core.dll` (3.0 MB، اعتماد CRT فقط) |
-| ABI selftest | `prepress_cli --selftest` | ✅ 61/61 PASS · `SELFTEST PASSED` (استيراد PNG وBMP، progress، cancel، قراءة الـ Proxy، ورفض Header كبير للصيغ الأربع) |
+| ABI selftest | `prepress_cli --selftest` | ✅ 99/99 PASS · `SELFTEST PASSED` (استيراد PNG وBMP، progress/cancel، قراءة الـ Proxy، رفض Header كبير للصيغ الأربع، فصل K-Means فعلي، تعداد/خيارات/معاينة شبلونات، وإعادة الاستيراد تُبطل الشبلونات) |
 | اختبارات الألوان | `prepress_color_tests` | ✅ 54/54 PASS · `COLOUR TESTS PASSED` (ΔE₀₀ مطابق لـ Sharma 2005، sRGB→Lab، 16-bit، Linear sRGB، CMYK عبر RSWOP.icm، رفض المدخلات غير الصالحة) |
 | اختبارات الفصل | `prepress_separation_tests` | ✅ 52/52 PASS · `SEPARATION TESTS PASSED` (K-Means++ حتمي، استرجاع الألوان، Ignore White، Alpha، دمج ΔE₀₀، حد التغطية، Fabric Knockout، و4 فئات مصنّف) |
 | اختبارات الأقنعة | `prepress_mask_tests` | ✅ 69/69 PASS · `MASK TESTS PASSED` (قطبية Ink=255، بلاطات 256×256، فرشاة/ممحاة، تحرير البلاطات، Undo/Redo، حدود الأمان) |
@@ -155,3 +155,4 @@
 | 2026-12-08 | إكمال W9a: أول شريحة واجهة v2 بـ Riverpod 3.3.2 على مسار مستقل (`lib/v2/main_v2.dart`) — هيكل عربي RTL، قالب مطبعة بعشرة مقاسات (A4/A3/A3+/SRA3 و25×35/35×50/50×70/60×90/70×100/100×140) ومقاس مخصص 100–2000 مم يقبل الأرقام العربية، استيراد صور عبر FFI داخل `Isolate.run` ومعاينة RGBA8، l10n ARB عربي/إنجليزي، وحالات خطأ/إعادة محاولة. 26 اختبار v2 + `flutter test` 56/56 (2 مؤجلة) + analyze نظيف + CTest 6/6 + selftest 61/61 + بناء Windows وتشغيل بصري. بلا تغيير في الـ ABI. |
 | 2026-12-08 | إضافة قفل نسبة العرض/الارتفاع للمقاس المخصص (Constrain Proportions): زر Link/Unlink بين الحقلين، تعديل أي بُعد يضبط الآخر بنفس النسبة مع حد 100–2000 مم، ومزامنة نص الحقل الآخر. 7 اختبارات جديدة (6 notifier + 1 ودجت) → 33/33 v2 و63/63 Flutter (2 مؤجلة) + analyze نظيف. بلا تغيير في الـ ABI. |
 | 2026-12-08 | اكتمال بحث المقارنة السلوكية مع Adobe (`RESEARCH-001`) وتخطيط W9b (`FEAT-001`). تحليل `Print.aip` بـ REA 7.0.0 + Ghidra 12.2: 2,502 دالة مختارة، 1,811 مكتوبة، 691 خارجية، 0 فشل — أثبت أن جدول الحبرات **6 أعمدة** (22/22/160/80/64/80 px): تفعيل + لون + اسم + تردد + زاوية + شكل نقطة، وأن سقف 27 Spot سببه PostScript. أُضيف `ink_rgb` (للعرض فقط) إلى مقترح `PPPlateInfo`، واستُبعد `Solidity`/`Opacity` لأنهما بلا معنى في فيلم 1-bit. أُصلحت بيئة Ghidra/JDK الناقصة أثناء العمل. بلا كود منتج وبلا تغيير في الـ ABI. |
+| 2026-12-08 | إكمال W9b/S1: توسيع ABI v2 **additive** (`PP_MAX_PLATES=32`، `PPPlateInfo`، `PPPlateOptions`، `pp_project_plate_count/info/set_options/proxy`) وتنفيذ `pp_project_separate` فعليًا (K-Means حتمي في Lab → أقنعة Ink=255 كاملة الدقة في `PlateStore` → تسمية `Spot N` من الأغمق للأفتح وتغطية permille). `ColorManager::lab_to_srgb8` للون العرض، ومعاينة RGBA8 بمتوسط مساحي وسقف 1500 px. `params_json` محجوز في v2. selftest 61→**99/99**، واختبارات CTest الخمسة **302/302**، analyze نظيف، Flutter 63 (2 مؤجلة). تحديث الربط المولّد بـ ffigen. لا bump للـ ABI. |

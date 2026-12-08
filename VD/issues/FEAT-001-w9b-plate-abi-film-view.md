@@ -13,7 +13,7 @@
 | **العنوان** | W9b — تعداد الشبلونات وخياراتها + معاينة الفيلم + Screen Optimizer |
 | **النوع** | ميزة جديدة (توسيع ABI + واجهة) |
 | **الأولوية** | P1 |
-| **الحالة** | triaged |
+| **الحالة** | in-progress (S1 مكتمل) |
 | **الطلب** | المالك — موافقة 2026-12-08 على توسيع ABI (additive) |
 | **التاريخ** | 2026-12-08 |
 | **الفرع** | `core/w9b-plate-abi` (من `core/w8-pdf-export`) |
@@ -61,14 +61,15 @@
 - `lpi ∈ [10, 300]` و`angle ∈ [0, 360)` تُفحص في الـ ABI وتُرفض بـ `PP_ERR_INVALID_ARG`.
 - اسم الحبر الفارغ يُرفض في preflight (مطابق لمنطق Duotone، E-38).
 - سقف عدد الشبلونات `PP_MAX_PLATES = 32` → `PP_ERR_LIMIT_EXCEEDED` (استلهام من E-14 لا نسخ الرقم 27).
-- ترتيب الشبلونات: CMYK ثم Spot بترتيب أول ظهور — حتمي وقابل للاختبار.
+- ترتيب الشبلونات في M1: من الأغمق إلى الأفتح حسب L* (عقد `SeparationEngine`) — لا يوجد تصنيف Process/CMYK بعد، وكل الشبلونات `PP_PLATE_KIND_SPOT`. ترتيب Process ثم Spot مؤجَّل إلى مرحلة الفصل CMYK.
+- `params_json` محجوز في ABI v2: تُقبل `""` أو `"{}"` فقط، وأي محتوى آخر يُرفض بـ `PP_ERR_INVALID_ARG` بدل تجاهله صامتاً.
 
 ---
 
 ## 4. معايير القبول (Acceptance Criteria)
 
-- [ ] AC1: `pp_project_plate_count` يعيد 0 على مشروع بلا صورة، و`PP_ERR_INVALID_ARG` عند `out_count == NULL`.
-- [ ] AC2: بعد الفصل على تصميم اختباري، `plate_count ≥ 1` وكل `ink_name` غير فارغ، والترتيب مطابق للقاعدة.
+- [x] AC1: `pp_project_plate_count` يعيد 0 على مشروع بلا صورة، و`PP_ERR_INVALID_ARG` عند `out_count == NULL`. — مغطى في `prepress_cli --selftest`.
+- [x] AC2: بعد الفصل على تصميم اختباري، `plate_count ≥ 1` وكل `ink_name` غير فارغ، والترتيب من الأغمق للأفتح حسب L*. — العدد والاسم مغطيان في selftest؛ ترتيب L* يغطيه CTest الداخلي لـ `SeparationEngine`.
 - [ ] AC3: `plate_set_options` بتفعيل/تعطيل و LPI/زاوية يغيّر `PPPlateInfo` فوراً، و`export_pdf` يحترم `enabled=false` (لا صفحة للشبلونة المعطّلة).
 - [ ] AC4: `plate_proxy` يعيد RGBA8 وأبعاده ≤ 1500 px ولا يغيّر الأقنعة الداخلية.
 - [ ] AC5: اختبار قطبية: أقنعة داخلية `Ink=255`، وفيلم PDF `Ink=0` — كلاهما مغطى.
@@ -137,7 +138,7 @@ native\prepress_core\build\bin\Release\prepress_cli.exe --selftest
 | ما هو داخل الاتفاق الحالي؟ | W9b كاملة ضمن M1 |
 | ما يحتاج إضافة مدفوعة؟ | لا شيء |
 | تقدير الجهد/الجدول | 5 خطوات، كل خطوة جلسة مراجعة |
-| **موافقة المالك** | ☑ موافق على توسيع الـ ABI — 2026-12-08 · ☐ موافق على بدء S1 |
+| **موافقة المالك** | ☑ موافق على توسيع الـ ABI — 2026-12-08 · ☑ بدأ S1 — 2026-12-08 (مكتمل، selftest 99/99) |
 
 ---
 
@@ -146,3 +147,4 @@ native\prepress_core\build\bin\Release\prepress_cli.exe --selftest
 | التاريخ | من | التغيير |
 |---|---|---|
 | 2026-12-08 | وكيل | إنشاء الطلب من بحث RESEARCH-001 + PROGRESS W9b |
+| 2026-12-08 | وكيل | S1 مكتمل: ABI additive + فصل K-Means فعلي + تعداد/خيارات/معاينة شبلونة. selftest 99/99، CTest 302/302، analyze نظيف، Flutter 63. تعديل قاعدة الترتيب إلى L* تصاعدي لأن M1 لا يصنّف Process/CMYK. |
