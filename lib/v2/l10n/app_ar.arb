@@ -1,0 +1,119 @@
+{
+  "@@locale": "ar",
+  "appTitle": "Virtual Design",
+  "appSubtitle": "استوديو تجهيز السلك سكرين",
+  "switchLanguage": "English",
+  "stepSetup": "الإعداد وقالب المطبعة",
+  "stepSeparation": "الفصل",
+  "stepMasks": "التنظيف والأقنعة",
+  "stepUnderbase": "الأساس والتقاطع",
+  "stepHalftone": "الشبلونة النصفية",
+  "stepExport": "تصدير فيلم PDF",
+  "jobDetailsTitle": "بيانات المهمة",
+  "jobDetailsSubtitle": "حدّد مقاس الورق والدقة قبل استيراد التصميم.",
+  "jobNameLabel": "اسم المهمة",
+  "jobNameHint": "مثال: شعار مطعم النيل",
+  "paperSizeLabel": "مقاس ورق الطباعة",
+  "dpiLabel": "دقة الإخراج",
+  "marginLabel": "هامش الأمان",
+  "registrationMarksLabel": "علامات التسجيل",
+  "filmPolarityLabel": "قطبية الفيلم",
+  "polarityPositive": "موجب",
+  "polarityNegative": "سالب",
+  "polarityPositiveHint": "الحبر أسود على فيلم شفاف.",
+  "polarityNegativeHint": "الفيلم معكوس للطباعة السلبية.",
+  "summaryTitle": "ملخص القالب",
+  "summaryPaper": "الورق",
+  "summaryPixels": "بكسل الإخراج",
+  "summaryDesignArea": "منطقة التصميم",
+  "summaryMargin": "الهامش",
+  "summaryMarks": "العلامات",
+  "summaryPolarity": "القطبية",
+  "marksOn": "مفعّلة",
+  "marksOff": "متوقفة",
+  "startImport": "استيراد تصميم",
+  "importFormats": "PNG · JPEG · TIFF · BMP",
+  "changeImage": "تغيير التصميم",
+  "previewTitle": "معاينة التصميم",
+  "previewEmptyTitle": "لا يوجد تصميم بعد",
+  "previewEmptyBody": "استورد ملف تصميم لعرضه هنا قبل الفصل.",
+  "previewZoomHint": "اسحب للتحريك، واستخدم عجلة الفأرة للتكبير.",
+  "previewDecodeFailed": "تعذّر عرض المعاينة.",
+  "imageInfoTitle": "بيانات الصورة",
+  "imageDimensions": "الأبعاد",
+  "imageChannels": "قنوات المصدر",
+  "imageBitDepth": "عمق اللون",
+  "imageAlpha": "قناة الشفافية",
+  "channelValue": "{count} قناة",
+  "@channelValue": {
+    "placeholders": {
+      "count": { "type": "String" }
+    }
+  },
+  "bitDepthValue": "{bits} بت",
+  "@bitDepthValue": {
+    "placeholders": {
+      "bits": { "type": "String" }
+    }
+  },
+  "yes": "نعم",
+  "no": "لا",
+  "effectiveDpi": "الدقة الفعلية",
+  "importFailedTitle": "تعذّر استيراد التصميم",
+  "importFailedBody": "تأكد أن الملف صورة سليمة بصيغة مدعومة.",
+  "technicalDetails": "التفاصيل التقنية",
+  "retry": "إعادة المحاولة",
+  "statusReady": "جاهز",
+  "statusImporting": "جارٍ الاستيراد…",
+  "validationJobName": "اكتب اسم المهمة.",
+  "unsupportedFormat": "الصيغة غير مدعومة. استخدم PNG أو JPEG أو TIFF أو BMP.",
+  "paper25x35": "25 × 35 سم — 250 × 350 مم",
+  "paper35x50": "35 × 50 سم — 350 × 500 مم",
+  "paperA4": "A4 — 210 × 297 مم",
+  "paperA3": "A3 — 297 × 420 مم",
+  "paperA3Plus": "A3+ — 329 × 483 مم",
+  "paperSra3": "SRA3 — 320 × 450 مم",
+  "paper50x70": "50 × 70 سم — 500 × 700 مم",
+  "paper60x90": "60 × 90 سم — 600 × 900 مم",
+  "paper70x100": "70 × 100 سم — 700 × 1000 مم",
+  "paper100x140": "100 × 140 سم — 1000 × 1400 مم",
+  "paperCustom": "مقاس مخصص",
+  "customWidthLabel": "العرض (مم)",
+  "customHeightLabel": "الارتفاع (مم)",
+  "mmUnit": "مم",
+  "validationCustomSize": "أدخل مقاساً بين 100 و 2000 مم.",
+  "pixelValue": "{width} × {height} بكسل",
+  "@pixelValue": {
+    "placeholders": {
+      "width": { "type": "String" },
+      "height": { "type": "String" }
+    }
+  },
+  "areaValue": "{width} × {height} مم",
+  "@areaValue": {
+    "placeholders": {
+      "width": { "type": "String" },
+      "height": { "type": "String" }
+    }
+  },
+  "mmValue": "{value} مم",
+  "@mmValue": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "dpiValue": "{value} DPI",
+  "@dpiValue": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "fileSummary": "{name} — {width} × {height} بكسل",
+  "@fileSummary": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "width": { "type": "String" },
+      "height": { "type": "String" }
+    }
+  }
+}

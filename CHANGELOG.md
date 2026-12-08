@@ -39,8 +39,13 @@
 - صفحات PDF أحادية `DeviceGray` 1-bit لكل شبلونة: ضغط CCITT G4، `BlackIs1` مفصول لكل شبلونة (Positive = الحبر أسود، Negative = معكوس)، مقاس فيزيائي `mm × 72 / 25.4`، وعلامات تسجيل Vector.
 - ترويسة فيلم بالحقول `Job | Plate # | Ink | LPI | Angle` بخط Helvetica في الهامش، مع استبدال أي محرف غير ASCII بـ `?` بدلاً من منع التصدير.
 - `native/prepress_core/tests/pdf_tests.cpp`: 44 فحص CTest للـ PDF (التعبئة والحشو، Preflight، رأس وMediaBox، 1-bit/DeviceGray، تعدد الشبلونات، اختلاف القطبية، المسار العربي، والأخطاء).
+- `lib/v2/`: أول شريحة واجهة v2 على مسار مستقل (`main_v2.dart`) — Riverpod 3.3.2، هيكل عربي RTL، شريط خطوات M1، قالب مطبعة A4/A3/A3+/SRA3 و25×35/35×50/50×70/60×90/70×100/100×140 مع مقاس مخصص 100–2000 مم يقبل الأرقام العربية.
+- `lib/v2/features/artwork/`: استيراد صور عبر FFI داخل `Isolate.run` بلا مقابض أصلية عبر الـ isolates، منتقي ملفات مقيد بصيغ M1، ومعاينة RGBA8 تفاعلية مع بيانات المصدر وحالة خطأ وإعادة محاولة.
+- `lib/v2/l10n/`: ARB عربي (قالب) وإنجليزي مع `V2Localizations` وتوليد gen-l10n غير nullable، و`l10n.yaml` مستقل عن v1.
+- `test/v2/`: 26 اختباراً — 5 لتنسيق/تحليل الأرقام العربية، 14 لهندسة القالب وnotifier، و7 ودجت (RTL عربي، تبديل اللغة، اختيار المقاس، المقاس المخصص، منع الاستيراد بلا اسم، الاستيراد والمعاينة، الخطأ وإعادة المحاولة).
 
 ### Changed
+- `pubspec.yaml`: إضافة `flutter_riverpod: ^3.3.2` (MIT) للواجهة v2 فقط، وتفعيل `flutter.generate` لـ gen-l10n، وإزالة `hive_generator` لأن `analyzer <7` يتعارض مع Riverpod 3 → `test` → `analyzer ≥8`؛ adapters Hive المولّدة تبقى وv1 مجمّد.
 - قرار إدارة الحالة للواجهة v2: **Riverpod 3.x** بدلاً من GetX. كود v1 يظل كما هو حتى الترحيل.
 - `tool/build_native.ps1`: يكتشف `VCPKG_ROOT` أو `.tooling/vcpkg` ويمرّر toolchain وtriplet، ويعيد التهيئة إذا كان الـ Cache أقدم من vcpkg، ويشغّل اختبارات الوحدات (`prepress_color_tests` و`prepress_separation_tests` و`prepress_mask_tests` و`prepress_print_tests` و`prepress_pdf_tests`) بجانب الـ ABI selftest.
 - `.gitignore`: استبعاد `native/prepress_core/vcpkg_installed/` (703 MB مخرجات بناء قابلة للتوليد).
@@ -63,8 +68,10 @@
 - `ctest --test-dir native/prepress_core/build -C Release` → ✅ 6/6 tests passed.
 - `flutter test test/native/prepress_core_smoke_test.dart` → ✅ 11/11.
 - `dart run ffigen --config ffigen.yaml` → ✅ Bindings مولّدة بلا أخطاء بعد إضافة structs W2.
-- `flutter analyze` → ✅ No issues found.
-- `flutter test` → ✅ 30 passed، 2 skipped (v1 quarantine).
+- `flutter analyze` → ✅ No issues found بعد إضافة v2.
+- `flutter test` → ✅ 56 passed، 2 skipped (v1 quarantine) — منها 26 اختبار v2.
+- `flutter build windows -t lib/v2/main_v2.dart` → ✅ `build\windows\x64\runner\Release\virtual_design.exe` (191.0s).
+- تشغيل v2 بصرياً على Windows → ✅ نافذة عربية RTL، واستيراد صورة 1536×1024 (4 قنوات، 8-بت، Alpha) ظهرت معاينتها مع بيانات المصدر.
 
 ### Removed
 - إزالة تتبع Git لمجلد `.agents/skills` القديم (4,468 ملف / 1,445 سكيل / 57 MB).

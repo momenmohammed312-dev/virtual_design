@@ -1,0 +1,257 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'v2_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Arabic (`ar`).
+class V2LocalizationsAr extends V2Localizations {
+  V2LocalizationsAr([String locale = 'ar']) : super(locale);
+
+  @override
+  String get appTitle => 'Virtual Design';
+
+  @override
+  String get appSubtitle => 'استوديو تجهيز السلك سكرين';
+
+  @override
+  String get switchLanguage => 'English';
+
+  @override
+  String get stepSetup => 'الإعداد وقالب المطبعة';
+
+  @override
+  String get stepSeparation => 'الفصل';
+
+  @override
+  String get stepMasks => 'التنظيف والأقنعة';
+
+  @override
+  String get stepUnderbase => 'الأساس والتقاطع';
+
+  @override
+  String get stepHalftone => 'الشبلونة النصفية';
+
+  @override
+  String get stepExport => 'تصدير فيلم PDF';
+
+  @override
+  String get jobDetailsTitle => 'بيانات المهمة';
+
+  @override
+  String get jobDetailsSubtitle =>
+      'حدّد مقاس الورق والدقة قبل استيراد التصميم.';
+
+  @override
+  String get jobNameLabel => 'اسم المهمة';
+
+  @override
+  String get jobNameHint => 'مثال: شعار مطعم النيل';
+
+  @override
+  String get paperSizeLabel => 'مقاس ورق الطباعة';
+
+  @override
+  String get dpiLabel => 'دقة الإخراج';
+
+  @override
+  String get marginLabel => 'هامش الأمان';
+
+  @override
+  String get registrationMarksLabel => 'علامات التسجيل';
+
+  @override
+  String get filmPolarityLabel => 'قطبية الفيلم';
+
+  @override
+  String get polarityPositive => 'موجب';
+
+  @override
+  String get polarityNegative => 'سالب';
+
+  @override
+  String get polarityPositiveHint => 'الحبر أسود على فيلم شفاف.';
+
+  @override
+  String get polarityNegativeHint => 'الفيلم معكوس للطباعة السلبية.';
+
+  @override
+  String get summaryTitle => 'ملخص القالب';
+
+  @override
+  String get summaryPaper => 'الورق';
+
+  @override
+  String get summaryPixels => 'بكسل الإخراج';
+
+  @override
+  String get summaryDesignArea => 'منطقة التصميم';
+
+  @override
+  String get summaryMargin => 'الهامش';
+
+  @override
+  String get summaryMarks => 'العلامات';
+
+  @override
+  String get summaryPolarity => 'القطبية';
+
+  @override
+  String get marksOn => 'مفعّلة';
+
+  @override
+  String get marksOff => 'متوقفة';
+
+  @override
+  String get startImport => 'استيراد تصميم';
+
+  @override
+  String get importFormats => 'PNG · JPEG · TIFF · BMP';
+
+  @override
+  String get changeImage => 'تغيير التصميم';
+
+  @override
+  String get previewTitle => 'معاينة التصميم';
+
+  @override
+  String get previewEmptyTitle => 'لا يوجد تصميم بعد';
+
+  @override
+  String get previewEmptyBody => 'استورد ملف تصميم لعرضه هنا قبل الفصل.';
+
+  @override
+  String get previewZoomHint => 'اسحب للتحريك، واستخدم عجلة الفأرة للتكبير.';
+
+  @override
+  String get previewDecodeFailed => 'تعذّر عرض المعاينة.';
+
+  @override
+  String get imageInfoTitle => 'بيانات الصورة';
+
+  @override
+  String get imageDimensions => 'الأبعاد';
+
+  @override
+  String get imageChannels => 'قنوات المصدر';
+
+  @override
+  String get imageBitDepth => 'عمق اللون';
+
+  @override
+  String get imageAlpha => 'قناة الشفافية';
+
+  @override
+  String channelValue(String count) {
+    return '$count قناة';
+  }
+
+  @override
+  String bitDepthValue(String bits) {
+    return '$bits بت';
+  }
+
+  @override
+  String get yes => 'نعم';
+
+  @override
+  String get no => 'لا';
+
+  @override
+  String get effectiveDpi => 'الدقة الفعلية';
+
+  @override
+  String get importFailedTitle => 'تعذّر استيراد التصميم';
+
+  @override
+  String get importFailedBody => 'تأكد أن الملف صورة سليمة بصيغة مدعومة.';
+
+  @override
+  String get technicalDetails => 'التفاصيل التقنية';
+
+  @override
+  String get retry => 'إعادة المحاولة';
+
+  @override
+  String get statusReady => 'جاهز';
+
+  @override
+  String get statusImporting => 'جارٍ الاستيراد…';
+
+  @override
+  String get validationJobName => 'اكتب اسم المهمة.';
+
+  @override
+  String get unsupportedFormat =>
+      'الصيغة غير مدعومة. استخدم PNG أو JPEG أو TIFF أو BMP.';
+
+  @override
+  String get paper25x35 => '25 × 35 سم — 250 × 350 مم';
+
+  @override
+  String get paper35x50 => '35 × 50 سم — 350 × 500 مم';
+
+  @override
+  String get paperA4 => 'A4 — 210 × 297 مم';
+
+  @override
+  String get paperA3 => 'A3 — 297 × 420 مم';
+
+  @override
+  String get paperA3Plus => 'A3+ — 329 × 483 مم';
+
+  @override
+  String get paperSra3 => 'SRA3 — 320 × 450 مم';
+
+  @override
+  String get paper50x70 => '50 × 70 سم — 500 × 700 مم';
+
+  @override
+  String get paper60x90 => '60 × 90 سم — 600 × 900 مم';
+
+  @override
+  String get paper70x100 => '70 × 100 سم — 700 × 1000 مم';
+
+  @override
+  String get paper100x140 => '100 × 140 سم — 1000 × 1400 مم';
+
+  @override
+  String get paperCustom => 'مقاس مخصص';
+
+  @override
+  String get customWidthLabel => 'العرض (مم)';
+
+  @override
+  String get customHeightLabel => 'الارتفاع (مم)';
+
+  @override
+  String get mmUnit => 'مم';
+
+  @override
+  String get validationCustomSize => 'أدخل مقاساً بين 100 و 2000 مم.';
+
+  @override
+  String pixelValue(String width, String height) {
+    return '$width × $height بكسل';
+  }
+
+  @override
+  String areaValue(String width, String height) {
+    return '$width × $height مم';
+  }
+
+  @override
+  String mmValue(String value) {
+    return '$value مم';
+  }
+
+  @override
+  String dpiValue(String value) {
+    return '$value DPI';
+  }
+
+  @override
+  String fileSummary(String name, String width, String height) {
+    return '$name — $width × $height بكسل';
+  }
+}

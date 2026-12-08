@@ -1,0 +1,594 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'v2_localizations_ar.dart';
+import 'v2_localizations_en.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of V2Localizations
+/// returned by `V2Localizations.of(context)`.
+///
+/// Applications need to include `V2Localizations.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'gen/v2_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: V2Localizations.localizationsDelegates,
+///   supportedLocales: V2Localizations.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the V2Localizations.supportedLocales
+/// property.
+abstract class V2Localizations {
+  V2Localizations(String locale)
+      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static V2Localizations of(BuildContext context) {
+    return Localizations.of<V2Localizations>(context, V2Localizations)!;
+  }
+
+  static const LocalizationsDelegate<V2Localizations> delegate =
+      _V2LocalizationsDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+    delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+  ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('ar'),
+    Locale('en')
+  ];
+
+  /// No description provided for @appTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'Virtual Design'**
+  String get appTitle;
+
+  /// No description provided for @appSubtitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'استوديو تجهيز السلك سكرين'**
+  String get appSubtitle;
+
+  /// No description provided for @switchLanguage.
+  ///
+  /// In ar, this message translates to:
+  /// **'English'**
+  String get switchLanguage;
+
+  /// No description provided for @stepSetup.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإعداد وقالب المطبعة'**
+  String get stepSetup;
+
+  /// No description provided for @stepSeparation.
+  ///
+  /// In ar, this message translates to:
+  /// **'الفصل'**
+  String get stepSeparation;
+
+  /// No description provided for @stepMasks.
+  ///
+  /// In ar, this message translates to:
+  /// **'التنظيف والأقنعة'**
+  String get stepMasks;
+
+  /// No description provided for @stepUnderbase.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأساس والتقاطع'**
+  String get stepUnderbase;
+
+  /// No description provided for @stepHalftone.
+  ///
+  /// In ar, this message translates to:
+  /// **'الشبلونة النصفية'**
+  String get stepHalftone;
+
+  /// No description provided for @stepExport.
+  ///
+  /// In ar, this message translates to:
+  /// **'تصدير فيلم PDF'**
+  String get stepExport;
+
+  /// No description provided for @jobDetailsTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيانات المهمة'**
+  String get jobDetailsTitle;
+
+  /// No description provided for @jobDetailsSubtitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'حدّد مقاس الورق والدقة قبل استيراد التصميم.'**
+  String get jobDetailsSubtitle;
+
+  /// No description provided for @jobNameLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'اسم المهمة'**
+  String get jobNameLabel;
+
+  /// No description provided for @jobNameHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'مثال: شعار مطعم النيل'**
+  String get jobNameHint;
+
+  /// No description provided for @paperSizeLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'مقاس ورق الطباعة'**
+  String get paperSizeLabel;
+
+  /// No description provided for @dpiLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'دقة الإخراج'**
+  String get dpiLabel;
+
+  /// No description provided for @marginLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'هامش الأمان'**
+  String get marginLabel;
+
+  /// No description provided for @registrationMarksLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'علامات التسجيل'**
+  String get registrationMarksLabel;
+
+  /// No description provided for @filmPolarityLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'قطبية الفيلم'**
+  String get filmPolarityLabel;
+
+  /// No description provided for @polarityPositive.
+  ///
+  /// In ar, this message translates to:
+  /// **'موجب'**
+  String get polarityPositive;
+
+  /// No description provided for @polarityNegative.
+  ///
+  /// In ar, this message translates to:
+  /// **'سالب'**
+  String get polarityNegative;
+
+  /// No description provided for @polarityPositiveHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'الحبر أسود على فيلم شفاف.'**
+  String get polarityPositiveHint;
+
+  /// No description provided for @polarityNegativeHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'الفيلم معكوس للطباعة السلبية.'**
+  String get polarityNegativeHint;
+
+  /// No description provided for @summaryTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'ملخص القالب'**
+  String get summaryTitle;
+
+  /// No description provided for @summaryPaper.
+  ///
+  /// In ar, this message translates to:
+  /// **'الورق'**
+  String get summaryPaper;
+
+  /// No description provided for @summaryPixels.
+  ///
+  /// In ar, this message translates to:
+  /// **'بكسل الإخراج'**
+  String get summaryPixels;
+
+  /// No description provided for @summaryDesignArea.
+  ///
+  /// In ar, this message translates to:
+  /// **'منطقة التصميم'**
+  String get summaryDesignArea;
+
+  /// No description provided for @summaryMargin.
+  ///
+  /// In ar, this message translates to:
+  /// **'الهامش'**
+  String get summaryMargin;
+
+  /// No description provided for @summaryMarks.
+  ///
+  /// In ar, this message translates to:
+  /// **'العلامات'**
+  String get summaryMarks;
+
+  /// No description provided for @summaryPolarity.
+  ///
+  /// In ar, this message translates to:
+  /// **'القطبية'**
+  String get summaryPolarity;
+
+  /// No description provided for @marksOn.
+  ///
+  /// In ar, this message translates to:
+  /// **'مفعّلة'**
+  String get marksOn;
+
+  /// No description provided for @marksOff.
+  ///
+  /// In ar, this message translates to:
+  /// **'متوقفة'**
+  String get marksOff;
+
+  /// No description provided for @startImport.
+  ///
+  /// In ar, this message translates to:
+  /// **'استيراد تصميم'**
+  String get startImport;
+
+  /// No description provided for @importFormats.
+  ///
+  /// In ar, this message translates to:
+  /// **'PNG · JPEG · TIFF · BMP'**
+  String get importFormats;
+
+  /// No description provided for @changeImage.
+  ///
+  /// In ar, this message translates to:
+  /// **'تغيير التصميم'**
+  String get changeImage;
+
+  /// No description provided for @previewTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'معاينة التصميم'**
+  String get previewTitle;
+
+  /// No description provided for @previewEmptyTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا يوجد تصميم بعد'**
+  String get previewEmptyTitle;
+
+  /// No description provided for @previewEmptyBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'استورد ملف تصميم لعرضه هنا قبل الفصل.'**
+  String get previewEmptyBody;
+
+  /// No description provided for @previewZoomHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'اسحب للتحريك، واستخدم عجلة الفأرة للتكبير.'**
+  String get previewZoomHint;
+
+  /// No description provided for @previewDecodeFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر عرض المعاينة.'**
+  String get previewDecodeFailed;
+
+  /// No description provided for @imageInfoTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيانات الصورة'**
+  String get imageInfoTitle;
+
+  /// No description provided for @imageDimensions.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأبعاد'**
+  String get imageDimensions;
+
+  /// No description provided for @imageChannels.
+  ///
+  /// In ar, this message translates to:
+  /// **'قنوات المصدر'**
+  String get imageChannels;
+
+  /// No description provided for @imageBitDepth.
+  ///
+  /// In ar, this message translates to:
+  /// **'عمق اللون'**
+  String get imageBitDepth;
+
+  /// No description provided for @imageAlpha.
+  ///
+  /// In ar, this message translates to:
+  /// **'قناة الشفافية'**
+  String get imageAlpha;
+
+  /// No description provided for @channelValue.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count} قناة'**
+  String channelValue(String count);
+
+  /// No description provided for @bitDepthValue.
+  ///
+  /// In ar, this message translates to:
+  /// **'{bits} بت'**
+  String bitDepthValue(String bits);
+
+  /// No description provided for @yes.
+  ///
+  /// In ar, this message translates to:
+  /// **'نعم'**
+  String get yes;
+
+  /// No description provided for @no.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا'**
+  String get no;
+
+  /// No description provided for @effectiveDpi.
+  ///
+  /// In ar, this message translates to:
+  /// **'الدقة الفعلية'**
+  String get effectiveDpi;
+
+  /// No description provided for @importFailedTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر استيراد التصميم'**
+  String get importFailedTitle;
+
+  /// No description provided for @importFailedBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'تأكد أن الملف صورة سليمة بصيغة مدعومة.'**
+  String get importFailedBody;
+
+  /// No description provided for @technicalDetails.
+  ///
+  /// In ar, this message translates to:
+  /// **'التفاصيل التقنية'**
+  String get technicalDetails;
+
+  /// No description provided for @retry.
+  ///
+  /// In ar, this message translates to:
+  /// **'إعادة المحاولة'**
+  String get retry;
+
+  /// No description provided for @statusReady.
+  ///
+  /// In ar, this message translates to:
+  /// **'جاهز'**
+  String get statusReady;
+
+  /// No description provided for @statusImporting.
+  ///
+  /// In ar, this message translates to:
+  /// **'جارٍ الاستيراد…'**
+  String get statusImporting;
+
+  /// No description provided for @validationJobName.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب اسم المهمة.'**
+  String get validationJobName;
+
+  /// No description provided for @unsupportedFormat.
+  ///
+  /// In ar, this message translates to:
+  /// **'الصيغة غير مدعومة. استخدم PNG أو JPEG أو TIFF أو BMP.'**
+  String get unsupportedFormat;
+
+  /// No description provided for @paper25x35.
+  ///
+  /// In ar, this message translates to:
+  /// **'25 × 35 سم — 250 × 350 مم'**
+  String get paper25x35;
+
+  /// No description provided for @paper35x50.
+  ///
+  /// In ar, this message translates to:
+  /// **'35 × 50 سم — 350 × 500 مم'**
+  String get paper35x50;
+
+  /// No description provided for @paperA4.
+  ///
+  /// In ar, this message translates to:
+  /// **'A4 — 210 × 297 مم'**
+  String get paperA4;
+
+  /// No description provided for @paperA3.
+  ///
+  /// In ar, this message translates to:
+  /// **'A3 — 297 × 420 مم'**
+  String get paperA3;
+
+  /// No description provided for @paperA3Plus.
+  ///
+  /// In ar, this message translates to:
+  /// **'A3+ — 329 × 483 مم'**
+  String get paperA3Plus;
+
+  /// No description provided for @paperSra3.
+  ///
+  /// In ar, this message translates to:
+  /// **'SRA3 — 320 × 450 مم'**
+  String get paperSra3;
+
+  /// No description provided for @paper50x70.
+  ///
+  /// In ar, this message translates to:
+  /// **'50 × 70 سم — 500 × 700 مم'**
+  String get paper50x70;
+
+  /// No description provided for @paper60x90.
+  ///
+  /// In ar, this message translates to:
+  /// **'60 × 90 سم — 600 × 900 مم'**
+  String get paper60x90;
+
+  /// No description provided for @paper70x100.
+  ///
+  /// In ar, this message translates to:
+  /// **'70 × 100 سم — 700 × 1000 مم'**
+  String get paper70x100;
+
+  /// No description provided for @paper100x140.
+  ///
+  /// In ar, this message translates to:
+  /// **'100 × 140 سم — 1000 × 1400 مم'**
+  String get paper100x140;
+
+  /// No description provided for @paperCustom.
+  ///
+  /// In ar, this message translates to:
+  /// **'مقاس مخصص'**
+  String get paperCustom;
+
+  /// No description provided for @customWidthLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'العرض (مم)'**
+  String get customWidthLabel;
+
+  /// No description provided for @customHeightLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الارتفاع (مم)'**
+  String get customHeightLabel;
+
+  /// No description provided for @mmUnit.
+  ///
+  /// In ar, this message translates to:
+  /// **'مم'**
+  String get mmUnit;
+
+  /// No description provided for @validationCustomSize.
+  ///
+  /// In ar, this message translates to:
+  /// **'أدخل مقاساً بين 100 و 2000 مم.'**
+  String get validationCustomSize;
+
+  /// No description provided for @pixelValue.
+  ///
+  /// In ar, this message translates to:
+  /// **'{width} × {height} بكسل'**
+  String pixelValue(String width, String height);
+
+  /// No description provided for @areaValue.
+  ///
+  /// In ar, this message translates to:
+  /// **'{width} × {height} مم'**
+  String areaValue(String width, String height);
+
+  /// No description provided for @mmValue.
+  ///
+  /// In ar, this message translates to:
+  /// **'{value} مم'**
+  String mmValue(String value);
+
+  /// No description provided for @dpiValue.
+  ///
+  /// In ar, this message translates to:
+  /// **'{value} DPI'**
+  String dpiValue(String value);
+
+  /// No description provided for @fileSummary.
+  ///
+  /// In ar, this message translates to:
+  /// **'{name} — {width} × {height} بكسل'**
+  String fileSummary(String name, String width, String height);
+}
+
+class _V2LocalizationsDelegate extends LocalizationsDelegate<V2Localizations> {
+  const _V2LocalizationsDelegate();
+
+  @override
+  Future<V2Localizations> load(Locale locale) {
+    return SynchronousFuture<V2Localizations>(lookupV2Localizations(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['ar', 'en'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_V2LocalizationsDelegate old) => false;
+}
+
+V2Localizations lookupV2Localizations(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'ar':
+      return V2LocalizationsAr();
+    case 'en':
+      return V2LocalizationsEn();
+  }
+
+  throw FlutterError(
+      'V2Localizations.delegate failed to load unsupported locale "$locale". This is likely '
+      'an issue with the localizations generation tool. Please file an issue '
+      'on GitHub with a reproducible sample app and the gen-l10n configuration '
+      'that was used.');
+}

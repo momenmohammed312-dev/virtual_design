@@ -19,7 +19,8 @@ dependencies:
   ffi: ^2.1.0                        # Dart FFI helpers (Utf8, calloc)
 
   # ── State Management ──────────────────────────────────
-  get: ^4.6.6                        # Moved from dev_dependencies
+  get: ^4.6.6                        # v1 only (being migrated away)
+  flutter_riverpod: ^3.3.2           # v2 UI only (MIT)
   http: ^0.13.5
 
   # ── Local Storage ─────────────────────────────────────
@@ -60,11 +61,14 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^5.0.0
   build_runner: ^2.4.11              # Code generation
-  hive_generator: ^2.0.1             # Hive adapters
+  # hive_generator removed: it pins analyzer <7, which cannot coexist with
+  # Riverpod 3 (riverpod -> test -> analyzer >=8). The generated Hive adapters
+  # are committed and v1 models are frozen during the v2 migration.
   ffigen: ^13.0.0                    # Bindings from prepress_c_api.h (needs libclang)
 
 flutter:
   uses-material-design: true
+  generate: true
 
   assets:
     - assets/sounds/

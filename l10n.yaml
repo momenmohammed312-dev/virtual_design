@@ -1,0 +1,6 @@
+arb-dir: lib/v2/l10n
+template-arb-file: app_ar.arb
+output-localization-file: v2_localizations.dart
+output-class: V2Localizations
+output-dir: lib/v2/l10n/gen
+nullable-getter: false
