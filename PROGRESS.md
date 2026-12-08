@@ -1,7 +1,7 @@
 # PROGRESS — Virtual Design v2
 
 > **مصدر الحقيقة لحالة التنفيذ.** يُحدّث بعد كل مهمة أو مرحلة، وليس بعد "اكتمال المشروع".
-> آخر تحديث: **2026-12-08** · الفرع: `core/w8-pdf-export` · خط الأساس: `6f25f90` + W2 (`bead126`) + W3 (`cbc297e`) + W4 (`b6ec71b`) + W5 (`e72a70c`) + W7 (`ac8ed7d`) + W8 (`9de0995`) + W9a (غير مدموج بعد).
+> آخر تحديث: **2026-12-08** · الفرع: `core/w8-pdf-export` · خط الأساس: `6f25f90` + W2 (`bead126`) + W3 (`cbc297e`) + W4 (`b6ec71b`) + W5 (`e72a70c`) + W7 (`ac8ed7d`) + W8 (`9de0995`) + W9a (`0d18608`، غير مدموج بعد).
 
 ---
 
@@ -15,10 +15,10 @@
 | **السكيلز** | ✅ مختارة ومثبتة | 24 سكيل عالمي مختار + 5 سكيلز محلية (بدون مكتبة ضخمة) |
 | **سقالة C++ / CMake** | ✅ W1 مكتمل | DLL + CLI + CTest — بلا اعتماديات خارجية |
 | **جسر Dart FFI** | ✅ W1 + W2 | Bindings ffigen 13 + libclang 18.1.3.2 — 11/11 FFI smoke tests |
-| **بوابات W1–W9a** | ✅ خضراء | `analyze` نظيف · 56 اختبار Flutter · 2 v1 مؤجلة · selftest 61/61 · CTest 6/6 · ألوان 54/54 · فصل 52/52 · أقنعة 69/69 · هندسة 83/83 · PDF 44/44 |
+| **بوابات W1–W9a** | ✅ خضراء | `analyze` نظيف · 63 اختبار Flutter · 2 v1 مؤجلة · selftest 61/61 · CTest 6/6 · ألوان 54/54 · فصل 52/52 · أقنعة 69/69 · هندسة 83/83 · PDF 44/44 |
 | **الاعتماديات الأصلية** | ✅ مثبتة | vcpkg `2026.10.16` · OpenCV 4.14.0 + lcms 2.19.1 + libharu 2.4.6 (static-md) |
 | **واجهة v1** | ✅ تعمل كما هي | GetX + Python bridge — لا تُمس أثناء التأسيس |
-| **واجهة v2 (Riverpod)** | ✅ W9a مكتملة | هيكل RTL + قالب مطبعة بعشرة مقاسات + مخصص + استيراد/معاينة · 26 اختبار v2 · بانتظار الدمج |
+| **واجهة v2 (Riverpod)** | ✅ W9a مكتملة | هيكل RTL + قالب مطبعة بعشرة مقاسات + مخصص + قفل نسبة العرض/الارتفاع + استيراد/معاينة · 33 اختبار v2 · بانتظار الدمج |
 | **ميزات M1** | 🟡 جارية | W1–W5 + W7 + W8 + W9a مكتملة؛ W6 وW9b لم يبدأا |
 | **بوابة M1** | ⛔ لم تبدأ | 10 تصاميم + 3 مطابع |
 
@@ -53,7 +53,7 @@
 | W6 | Threshold / Adaptive / Despeckle / MorphOps | ⛔ | OpenCV `imgproc` |
 | W7 | PrintGeometry (mm/DPI) + Registration Marks | ✅ مكتمل | تحويلات دقيقة mm↔px↔pt · A4/A3/A3+ · هامش طباعة · تمركز aspect-preserving · علامات `+`/دوائر Vector خارج منطقة التصميم · 83 فحص CTest |
 | W8 | IPdfWriter + LibHaruWriter + 1-bit + Preflight | ✅ مكتمل | libharu 2.4.6 · تعبئة MSB-first مع حشو الصفوف · PDF 1-bit DeviceGray وCCITT G4 · `BlackIs1` مفصول لكل شبلونة (Positive=الأسود حبر، Negative=معكوس) · علامات تسجيل Vector · ترويسة `Job | Plate # | Ink | LPI | Angle` · تحذير `DPI/LPI < 8` · مسارات عربية عبر الذاكرة · 44/44 فحص CTest · بلا تغيير في الـ ABI |
-| W9a | UI v2 RTL: الهيكل + قالب المطبعة + الاستيراد والمعاينة | ✅ مكتمل | Riverpod 3.3.2 · مقاسات A4/A3/A3+/SRA3 و25×35/35×50/50×70/60×90/70×100/100×140 + مخصص 100–2000 مم · l10n ARB ar/en · 26 اختبار v2 · بلا ABI |
+| W9a | UI v2 RTL: الهيكل + قالب المطبعة + الاستيراد والمعاينة | ✅ مكتمل | Riverpod 3.3.2 · مقاسات A4/A3/A3+/SRA3 و25×35/35×50/50×70/60×90/70×100/100×140 + مخصص 100–2000 مم · قفل نسبة العرض/الارتفاع (Constrain Proportions) · l10n ARB ar/en · 33 اختبار v2 · بلا ABI |
 | W9b | Film View + Film Positive + Layers + Screen Optimizer | ⏳ معتمد | موافقة المالك 2026-12-08 على توسيع ABI للفصل وقراءة الشبلونات (additive)؛ التنفيذ بعد W9a |
 | W10 | prepress_bench + Golden Tests + قياس i5-6300U | ⛔ | بعد W2–W8 |
 
@@ -116,11 +116,11 @@
 | اختبارات PDF | `prepress_pdf_tests` | ✅ 44/44 PASS · `FILM PDF TESTS PASSED` (تعبئة 1-bit MSB-first وحشو الصفوف، رفض الأقنعة غير القانونية، Preflight، PDF 1-bit DeviceGray/CCITT مع `BlackIs1` لكل شبلونة، صفحات متعددة، تحقق بصري من القطبية، ومسار إخراج عربي) |
 | FFI smoke | `flutter test test/native/prepress_core_smoke_test.dart` | ✅ 11/11 passed (6 دورة حياة + 5 استيراد/Proxy/مسار عربي) |
 | توليد الربط | `dart run ffigen --config ffigen.yaml` | ✅ Bindings مولّدة من الهيدر (ffigen 13 + libclang 18.1.3.2) |
-| اختبارات UI v2 | `flutter test test/v2` | ✅ 26/26 (5 تنسيق/تحليل أرقام عربية + 14 هندسة وnotifier + 7 ودجت) |
+| اختبارات UI v2 | `flutter test test/v2` | ✅ 33/33 (5 تنسيق/تحليل أرقام عربية + 20 هندسة وnotifier + 8 ودجت) |
 | بناء تطبيق v2 | `flutter build windows -t lib/v2/main_v2.dart` | ✅ `build\windows\x64\runner\Release\virtual_design.exe` (191.0s) |
 | فحص بصري v2 | تشغيل الـ exe | ✅ نافذة عربية RTL + استيراد صورة فعلية 1536×1024 (4 قنوات، 8-بت، Alpha) وعرض المعاينة والبيانات |
 | التحليل | `flutter analyze` | ✅ `No issues found!` |
-| الاختبارات | `flutter test` | ✅ 56 passed · 2 skipped (v1 quarantine) |
+| الاختبارات | `flutter test` | ✅ 63 passed · 2 skipped (v1 quarantine) |
 
 ---
 
@@ -134,7 +134,7 @@
 6. ✅ تنفيذ W5 (PlateStore + DeltaMask + فرشاة/ممحاة + Undo/Redo) — داخلياً مع CTest.
 7. ✅ تنفيذ W7 (PrintGeometry + علامات التسجيل) — داخلياً مع CTest.
 8. ✅ تنفيذ W8 (`IPdfWriter` + `LibHaruWriter` + 1-bit + Preflight) — داخلياً مع CTest، بلا ABI.
-9. ✅ تنفيذ W9a (هيكل Riverpod + قالب المطبعة + الاستيراد والمعاينة + 10 مقاسات ومخصص) — 26 اختبار v2، بلا ABI.
+9. ✅ تنفيذ W9a (هيكل Riverpod + قالب المطبعة + الاستيراد والمعاينة + 10 مقاسات ومخصص + قفل نسبة العرض/الارتفاع) — 33 اختبار v2، بلا ABI.
 10. التالي: W9b (ABI الفصل + شاشة الخطوة 2 + معاينة الشبلونات) بموافقة المالك 2026-12-08، ثم W6 RasterOps، ثم Golden Baselines من Python Oracle لـ TC-01 وTC-10، ثم W10 القياس الفعلي على i5-6300U.
 
 ---
@@ -153,3 +153,4 @@
 | 2026-12-07 | إكمال W7: `PrintGeometry` بتحويلات دقيقة `mm↔px↔pt` (تقريب واحد عند الحدود)، مقاسات A4/A3/A3+، هامش طباعة، تمركز aspect-preserving، وعلامات تسجيل Vector (`+`/دوائر) مضمونة خارج منطقة التصميم. 83/83 فحص CTest داخل `build_native.ps1`. بلا تغيير في الـ ABI. |
 | 2026-12-07 | إكمال W8: `IPdfWriter` + `LibHaruWriter` فوق libharu 2.4.6 — تعبئة أقنعة Ink=255 إلى 1-bit MSB-first مع حشو الصفوف، ضغط CCITT G4، صفحة `DeviceGray` 1-bit لكل شبلونة، `BlackIs1` مفصول لكل شبلونة (تحقق بصري: Positive = الحبر أسود، Negative = معكوس)، علامات تسجيل Vector، ترويسة `Job \| Plate # \| Ink \| LPI \| Angle`، Preflight يمنع الأقنعة/الأبعاد غير الصالحة ويحذّر عند `DPI/LPI < 8`، وكتابة المسارات العربية عبر الذاكرة بدل واجهات libharu ANSI. 44/44 فحص CTest + CTest 6/6 + selftest 61/61 + analyze نظيف + 30 اختبار Flutter. بلا تغيير في الـ ABI. |
 | 2026-12-08 | إكمال W9a: أول شريحة واجهة v2 بـ Riverpod 3.3.2 على مسار مستقل (`lib/v2/main_v2.dart`) — هيكل عربي RTL، قالب مطبعة بعشرة مقاسات (A4/A3/A3+/SRA3 و25×35/35×50/50×70/60×90/70×100/100×140) ومقاس مخصص 100–2000 مم يقبل الأرقام العربية، استيراد صور عبر FFI داخل `Isolate.run` ومعاينة RGBA8، l10n ARB عربي/إنجليزي، وحالات خطأ/إعادة محاولة. 26 اختبار v2 + `flutter test` 56/56 (2 مؤجلة) + analyze نظيف + CTest 6/6 + selftest 61/61 + بناء Windows وتشغيل بصري. بلا تغيير في الـ ABI. |
+| 2026-12-08 | إضافة قفل نسبة العرض/الارتفاع للمقاس المخصص (Constrain Proportions): زر Link/Unlink بين الحقلين، تعديل أي بُعد يضبط الآخر بنفس النسبة مع حد 100–2000 مم، ومزامنة نص الحقل الآخر. 7 اختبارات جديدة (6 notifier + 1 ودجت) → 33/33 v2 و63/63 Flutter (2 مؤجلة) + analyze نظيف. بلا تغيير في الـ ABI. |
