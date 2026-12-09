@@ -8,6 +8,7 @@ import '../../job_setup/presentation/widgets/step_rail.dart';
 import '../application/plates_notifier.dart';
 import '../domain/plate.dart';
 import 'film_preview.dart';
+import 'screen_optimizer_card.dart';
 
 /// Step 2 of the M1 workflow: review the separated plates and their options.
 class SeparationScreen extends ConsumerStatefulWidget {
@@ -190,6 +191,22 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
               .updateSettings(selected.id, settings),
         ),
       ],
+      if (state.plates.length >= 2 || state.canSplitMerge) ...[
+        const SizedBox(height: 16),
+        ScreenOptimizerCard(
+          plates: state.plates,
+          suggestions: state.suggestions,
+          optimizerRan: state.optimizerRan,
+          busy: state.busy,
+          canSplit: state.canSplitMerge,
+          onOptimize: (threshold) => ref.read(platesProvider.notifier).optimize(
+                options: PlateOptimizeOptions(maxDeltaE: threshold),
+              ),
+          onMerge: (suggestion) =>
+              ref.read(platesProvider.notifier).mergeSuggestion(suggestion),
+          onSplit: () => ref.read(platesProvider.notifier).splitLastMerge(),
+        ),
+      ],
     ];
   }
 
@@ -282,8 +299,7 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
                   ),
                   _InfoChip(
                     label: l10n.plateCoverageLabel,
-                    value:
-                        '${(plate.coverage * 100).toStringAsFixed(1)}%',
+                    value: '${(plate.coverage * 100).toStringAsFixed(1)}%',
                   ),
                   _InfoChip(
                     label: l10n.plateInkLabel,
@@ -468,7 +484,8 @@ class _PlateSettingsEditorState extends State<PlateSettingsEditor> {
   @override
   void initState() {
     super.initState();
-    _lpiController = TextEditingController(text: formatDecimal(widget.plate.lpi));
+    _lpiController =
+        TextEditingController(text: formatDecimal(widget.plate.lpi));
     _angleController =
         TextEditingController(text: formatDecimal(widget.plate.angleDeg));
   }

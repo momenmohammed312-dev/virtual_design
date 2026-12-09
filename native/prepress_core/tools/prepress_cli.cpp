@@ -11,6 +11,8 @@
 
 #include "prepress_c_api.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -442,6 +444,203 @@ int main(int argc, char** argv) {
     check_status(pp_project_plate_proxy(project, plate_count, &plate_proxy),
                  PP_ERR_INVALID_ARG,
                  "pp_project_plate_proxy rejects an out-of-range plate_id");
+
+    // ---- Screen Optimizer (W9b S5) -------------------------------------
+
+    // Re-enable plate 0: the options checks above disabled it and the
+    // optimizer only considers enabled plates.
+    options.enabled = 1;
+    options.lpi = 0.0F;
+    options.angle_deg = 0.0F;
+    options.dot_shape = 0;
+    check_status(pp_project_plate_set_options(project, 0, &options), PP_OK,
+                 "re-enable plate 0 for optimizer checks");
+
+    uint32_t suggestion_count = 999;
+    check_status(pp_project_plate_suggestion_count(project, &suggestion_count),
+                 PP_OK, "pp_project_plate_suggestion_count starts empty");
+    check(suggestion_count == 0, "no suggestions exist before optimizing");
+
+    uint32_t history_count = 999;
+    check_status(
+        pp_project_plate_merge_history_count(project, &history_count), PP_OK,
+        "pp_project_plate_merge_history_count starts empty");
+    check(history_count == 0, "no merge history exists before merging");
+
+    PPPlateOptimizeOptions optimize{};
+    optimize.struct_size = sizeof(PPPlateOptimizeOptions);
+    optimize.abi_version = PP_ABI_VERSION;
+    optimize.mode = PP_PLATE_OPTIMIZE_NEAREST;
+    optimize.max_delta_e = 1000.0;
+
+    PPPlateOptimizeOptions stale_optimize = optimize;
+    stale_optimize.struct_size = 0;
+    check_status(pp_project_plate_optimize(project, &stale_optimize, nullptr,
+                                           nullptr, &job),
+                 PP_ERR_ABI_MISMATCH,
+                 "optimizer rejects a stale struct_size");
+
+    PPPlateOptimizeOptions bad_mode = optimize;
+    bad_mode.mode = 99;
+    check_status(
+        pp_project_plate_optimize(project, &bad_mode, nullptr, nullptr, &job),
+        PP_ERR_INVALID_ARG, "optimizer rejects an unknown mode");
+
+    ProgressState optimize_progress;
+    check_status(pp_project_plate_optimize(project, &optimize, on_progress,
+                                           &optimize_progress, &job),
+                 PP_OK, "pp_project_plate_optimize runs on separated plates");
+    check(job != nullptr, "the optimizer returns a job handle");
+    check(optimize_progress.calls >= 2, "the optimizer reports progress");
+    check(optimize_progress.last_progress >= 0.99F,
+          "optimizer progress reaches 100%");
+
+    check_status(pp_project_plate_suggestion_count(project, &suggestion_count),
+                 PP_OK, "suggestion count after optimizing");
+    const uint32_t expected_suggestions = plate_count >= 2 ? 1U : 0U;
+    check(suggestion_count == expected_suggestions,
+          "nearest produces at most one suggestion");
+
+    PPPlateMergeSuggestion suggestion{};
+    suggestion.struct_size = sizeof(PPPlateMergeSuggestion);
+    suggestion.abi_version = PP_ABI_VERSION;
+    if (suggestion_count == 1) {
+        check_status(pp_project_plate_suggestion(project, 0, &suggestion),
+                     PP_OK, "pp_project_plate_suggestion returns the plan");
+        check(suggestion.keep_plate_id < plate_count &&
+                  suggestion.merge_plate_id < plate_count,
+              "suggestion ids are in range");
+        check(suggestion.keep_plate_id != suggestion.merge_plate_id,
+              "a suggestion never merges a plate with itself");
+        check(std::isfinite(suggestion.delta_e) && suggestion.delta_e >= 0.0,
+              "suggestion delta_e is finite and non-negative");
+        check(suggestion.merged_coverage_permille <= 1000,
+              "suggestion coverage is clamped to 1000");
+    }
+    check_status(pp_project_plate_suggestion(project, suggestion_count,
+                                             &suggestion),
+                 PP_ERR_INVALID_ARG,
+                 "pp_project_plate_suggestion rejects an out-of-range index");
+    check_status(pp_project_plate_suggestion_count(project, nullptr),
+                 PP_ERR_INVALID_ARG,
+                 "pp_project_plate_suggestion_count rejects a null out_count");
+
+    auto read_plate = [&](uint32_t id, PPPlateInfo* out) {
+        *out = PPPlateInfo{};
+        out->struct_size = sizeof(PPPlateInfo);
+        out->abi_version = PP_ABI_VERSION;
+        return pp_project_plate_info(project, id, out);
+    };
+
+    if (suggestion_count == 1) {
+        const uint32_t keep_before = suggestion.keep_plate_id;
+        const uint32_t merge_before = suggestion.merge_plate_id;
+        const uint32_t keep_current =
+            keep_before - (merge_before < keep_before ? 1U : 0U);
+
+        std::vector<PPPlateInfo> snapshot(plate_count);
+        bool snapshot_ok = true;
+        for (uint32_t i = 0; i < plate_count; ++i) {
+            snapshot_ok =
+                read_plate(i, &snapshot[i]) == PP_OK && snapshot_ok;
+        }
+        check(snapshot_ok, "snapshot the plate list before merging");
+        const uint32_t keep_coverage = snapshot[keep_before].coverage_permille;
+        const uint32_t merge_coverage =
+            snapshot[merge_before].coverage_permille;
+
+        check_status(pp_project_plate_merge(project, 0, 0),
+                     PP_ERR_INVALID_ARG,
+                     "pp_project_plate_merge rejects identical ids");
+        check_status(pp_project_plate_merge(project, 0, plate_count),
+                     PP_ERR_INVALID_ARG,
+                     "pp_project_plate_merge rejects out-of-range ids");
+        check_status(pp_project_plate_split(project, 0), PP_ERR_INVALID_ARG,
+                     "pp_project_plate_split rejects an empty history");
+
+        check_status(
+            pp_project_plate_merge(project, keep_before, merge_before), PP_OK,
+            "pp_project_plate_merge combines the suggested pair");
+
+        uint32_t merged_count = 0;
+        check_status(pp_project_plate_count(project, &merged_count), PP_OK,
+                     "plate count after merging");
+        check(merged_count == plate_count - 1U,
+              "merging removes exactly one plate");
+        check_status(
+            pp_project_plate_merge_history_count(project, &history_count),
+            PP_OK, "merge history after merging");
+        check(history_count == 1, "the merge is recorded for splitting");
+        check_status(
+            pp_project_plate_suggestion_count(project, &suggestion_count),
+            PP_OK, "merge invalidates optimizer suggestions");
+        check(suggestion_count == 0, "the stale suggestion list is cleared");
+
+        PPPlateInfo merged{};
+        check_status(read_plate(keep_current, &merged), PP_OK,
+                     "read the kept plate after merging");
+        check(std::strncmp(merged.ink_name, snapshot[keep_before].ink_name,
+                           sizeof(merged.ink_name)) == 0,
+              "the kept plate keeps its ink name");
+        check(merged.ink_rgb == snapshot[keep_before].ink_rgb,
+              "the kept plate keeps its display colour");
+        check(merged.coverage_permille >=
+                  std::max(keep_coverage, merge_coverage),
+              "merged coverage covers at least each source plate");
+        check(merged.coverage_permille <= 1000,
+              "merged coverage stays within 1000 permille");
+
+        check_status(pp_project_plate_split(project, merged_count),
+                     PP_ERR_INVALID_ARG,
+                     "pp_project_plate_split rejects an out-of-range plate");
+        check_status(pp_project_plate_split(project, keep_current), PP_OK,
+                     "pp_project_plate_split restores the merge");
+
+        uint32_t restored_count = 0;
+        check_status(pp_project_plate_count(project, &restored_count), PP_OK,
+                     "plate count after splitting");
+        check(restored_count == plate_count,
+              "splitting restores the original plate count");
+        check_status(
+            pp_project_plate_merge_history_count(project, &history_count),
+            PP_OK, "merge history after splitting");
+        check(history_count == 0, "splitting consumes the merge record");
+
+        bool restored_ok = true;
+        for (uint32_t i = 0; i < restored_count; ++i) {
+            PPPlateInfo plate_now{};
+            if (read_plate(i, &plate_now) != PP_OK) {
+                restored_ok = false;
+                break;
+            }
+            restored_ok =
+                std::strncmp(plate_now.ink_name, snapshot[i].ink_name,
+                             sizeof(plate_now.ink_name)) == 0 &&
+                plate_now.ink_kind == snapshot[i].ink_kind &&
+                plate_now.ink_rgb == snapshot[i].ink_rgb &&
+                plate_now.enabled == snapshot[i].enabled &&
+                plate_now.lpi == snapshot[i].lpi &&
+                plate_now.angle_deg == snapshot[i].angle_deg &&
+                plate_now.dot_shape == snapshot[i].dot_shape &&
+                plate_now.coverage_permille ==
+                    snapshot[i].coverage_permille &&
+                restored_ok;
+        }
+        check(restored_ok, "splitting restores every plate exactly");
+
+        check_status(pp_project_plate_split(project, keep_current),
+                     PP_ERR_INVALID_ARG,
+                     "pp_project_plate_split rejects a second split");
+    }
+
+    // Default options (NULL) exercise the close_pairs path.
+    check_status(pp_project_plate_optimize(project, nullptr, nullptr, nullptr,
+                                           &job),
+                 PP_OK, "pp_project_plate_optimize accepts NULL options");
+    check_status(pp_project_plate_suggestion_count(project, &suggestion_count),
+                 PP_OK, "suggestion count after the default run");
+    check(suggestion_count < plate_count,
+          "the default plan cannot remove every plate");
 
     // A new import invalidates plates from the previous document.
     check_status(pp_project_import(project, png_path_utf8.c_str(), nullptr,

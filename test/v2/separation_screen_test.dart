@@ -13,7 +13,8 @@ import 'package:virtual_design/v2/features/plates/presentation/separation_screen
 import 'package:virtual_design/v2/l10n/gen/v2_localizations.dart';
 
 void main() {
-  testWidgets('renders the plate table and film preview in RTL', (tester) async {
+  testWidgets('renders the plate table and film preview in RTL',
+      (tester) async {
     _setDesktopSize(tester);
     final image = await tester.runAsync(
       () => createTestImage(width: 2, height: 2),
@@ -115,6 +116,44 @@ void main() {
     expect(find.text('لم يُعثر على ألوان قابلة للفصل في هذا التصميم.'),
         findsOneWidget);
   });
+
+  testWidgets('optimizer suggests a merge and splits it back', (tester) async {
+    _setDesktopSize(tester);
+    final image = await tester.runAsync(
+      () => createTestImage(width: 2, height: 2),
+    );
+    final repository = _FakePlateRepository();
+    await _pumpScreen(tester, repository: repository, image: image!);
+
+    final runButton = find.text('اقترح دمجاً');
+    await tester.ensureVisible(runButton);
+    await tester.tap(runButton);
+    await tester.pumpAndSettle();
+
+    expect(repository.optimizeCalls, 1);
+    expect(
+      find.text('دمج Spot 1 في Spot 0 — ΔE 2.5 · التغطية بعد الدمج 44.0%'),
+      findsOneWidget,
+    );
+
+    final mergeButton = find.widgetWithText(FilledButton, 'دمج');
+    await tester.ensureVisible(mergeButton);
+    await tester.tap(mergeButton);
+    await tester.pumpAndSettle();
+
+    expect(repository.mergeCalls, 1);
+    expect(find.text('Spot 1'), findsNothing);
+    expect(find.text('فك آخر دمج'), findsOneWidget);
+
+    final splitButton = find.text('فك آخر دمج');
+    await tester.ensureVisible(splitButton);
+    await tester.tap(splitButton);
+    await tester.pumpAndSettle();
+
+    expect(repository.splitCalls, 1);
+    expect(find.text('Spot 1'), findsOneWidget);
+    expect(find.text('فك آخر دمج'), findsNothing);
+  });
 }
 
 Future<void> _pumpScreen(
@@ -129,7 +168,7 @@ Future<void> _pumpScreen(
         plateRepositoryProvider.overrideWithValue(repository),
         if (image != null)
           plateImageDecoderProvider.overrideWithValue(
-            (proxy) async => image,
+            (proxy) async => image.clone(),
           ),
       ],
       child: MaterialApp(
@@ -161,10 +200,23 @@ class _FakePlateRepository implements PlateRepository {
   int separateCalls = 0;
   int cancelCalls = 0;
   int optionsCalls = 0;
+  int optimizeCalls = 0;
+  int mergeCalls = 0;
+  int splitCalls = 0;
   int? lastPlateId;
   PlateSettings? lastSettings;
   Completer<List<Plate>>? separateCompleter;
   Object? separateError;
+  List<Plate> _beforeMerge = const <Plate>[];
+
+  final List<PlateSuggestion> suggestions = const <PlateSuggestion>[
+    PlateSuggestion(
+      keepPlateId: 0,
+      mergePlateId: 1,
+      deltaE: 2.5,
+      mergedCoveragePermille: 440,
+    ),
+  ];
 
   @override
   Future<List<Plate>> separate(
@@ -210,6 +262,50 @@ class _FakePlateRepository implements PlateRepository {
     );
     plates[plateId] = updated;
     return Future<Plate>.value(updated);
+  }
+
+  @override
+  Future<List<PlateSuggestion>> optimize(PlateOptimizeOptions options) {
+    optimizeCalls++;
+    return Future<List<PlateSuggestion>>.value(suggestions);
+  }
+
+  @override
+  Future<List<Plate>> mergePlates(int keepPlateId, int mergePlateId) {
+    mergeCalls++;
+    _beforeMerge = List<Plate>.of(plates);
+    final keep = plates[keepPlateId];
+    final result = <Plate>[
+      for (var i = 0; i < plates.length; i++)
+        if (i != mergePlateId) plates[i],
+    ];
+    final keptIndex = keepPlateId - (mergePlateId < keepPlateId ? 1 : 0);
+    plates
+      ..clear()
+      ..addAll(<Plate>[
+        for (var i = 0; i < result.length; i++)
+          Plate(
+            id: i,
+            name: i == keptIndex ? keep.name : result[i].name,
+            kind: result[i].kind,
+            inkRgb: result[i].inkRgb,
+            enabled: result[i].enabled,
+            lpi: result[i].lpi,
+            angleDeg: result[i].angleDeg,
+            dotShape: result[i].dotShape,
+            coveragePermille: result[i].coveragePermille,
+          ),
+      ]);
+    return Future<List<Plate>>.value(List<Plate>.of(plates));
+  }
+
+  @override
+  Future<List<Plate>> splitPlate(int plateId) {
+    splitCalls++;
+    plates
+      ..clear()
+      ..addAll(_beforeMerge);
+    return Future<List<Plate>>.value(List<Plate>.of(plates));
   }
 
   @override

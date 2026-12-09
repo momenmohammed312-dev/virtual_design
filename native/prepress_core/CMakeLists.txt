@@ -96,6 +96,7 @@ target_link_libraries(prepress_core PRIVATE prepress_color)
 add_library(prepress_separation STATIC
     src/separation/artwork_classifier.cpp
     src/separation/kmeans.cpp
+    src/separation/screen_optimizer.cpp
     src/separation/separation_engine.cpp
 )
 target_include_directories(prepress_separation
@@ -267,6 +268,23 @@ if(BUILD_TESTING)
         )
     endif()
     add_test(NAME prepress_separation_tests COMMAND prepress_separation_tests)
+
+    add_executable(prepress_optimizer_tests tests/screen_optimizer_tests.cpp)
+    target_include_directories(prepress_optimizer_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    )
+    target_link_libraries(prepress_optimizer_tests PRIVATE prepress_separation)
+    if(MSVC)
+        target_compile_options(prepress_optimizer_tests PRIVATE
+            /W4 /permissive- /EHsc /utf-8
+        )
+    else()
+        target_compile_options(prepress_optimizer_tests PRIVATE
+            -Wall -Wextra -Wpedantic
+        )
+    endif()
+    add_test(NAME prepress_optimizer_tests COMMAND prepress_optimizer_tests)
 
     add_executable(prepress_mask_tests tests/mask_tests.cpp)
     target_include_directories(prepress_mask_tests PRIVATE

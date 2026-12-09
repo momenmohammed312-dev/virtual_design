@@ -114,5 +114,16 @@
   "applyPlateSettings": "Apply",
   "invalidLpi": "Enter 0 or a value between 10 and 300.",
   "invalidAngle": "Enter an angle from 0 up to less than 360.",
+  "optimizerTitle": "Screen-count optimizer",
+  "optimizerHint": "Compares plate colors by ΔE₀₀ and suggests merging the closest pair first. Masks change only after you press merge.",
+  "optimizerThresholdLabel": "Color-distance limit (ΔE₀₀)",
+  "optimizerThresholdHint": "Greater than zero — default 6",
+  "optimizerRun": "Suggest merges",
+  "optimizerEmpty": "No close colors within this limit.",
+  "optimizerSuggestionLine": "Merge {absorb} into {keep} — ΔE {deltaE} · merged coverage {coverage}%",
+  "optimizerMergeAction": "Merge",
+  "optimizerSplitLast": "Undo last merge",
+  "optimizerSplitHint": "Undoes only the last merge and restores both plates exactly.",
+  "optimizerInvalidThreshold": "Enter a numeric value greater than zero.",
   "dismiss": "Dismiss"
 }

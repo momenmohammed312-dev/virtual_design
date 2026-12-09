@@ -155,6 +155,45 @@ typedef struct PPPlateOptions {
     uint32_t dot_shape;
 } PPPlateOptions;
 
+/** Screen-Count Optimizer mode. */
+typedef enum PPPlateOptimizeMode {
+    PP_PLATE_OPTIMIZE_NEAREST = 0,      /**< At most one merge. */
+    PP_PLATE_OPTIMIZE_TARGET_COUNT = 1, /**< Merge until target_count remain. */
+    PP_PLATE_OPTIMIZE_CLOSE_PAIRS = 2   /**< Merge every pair within max_delta_e. */
+} PPPlateOptimizeMode;
+
+/**
+ * Options for pp_project_plate_optimize.
+ *
+ * Versioned struct: set `struct_size` and `abi_version`. Pass a NULL pointer
+ * to use defaults (close_pairs, max_delta_e = 6.0). `max_delta_e` must be
+ * finite and greater than 0; `target_count` only applies to TARGET_COUNT.
+ */
+typedef struct PPPlateOptimizeOptions {
+    uint32_t struct_size;
+    uint32_t abi_version;
+    uint32_t mode;         /**< PPPlateOptimizeMode value. */
+    uint32_t target_count; /**< Final count for TARGET_COUNT, else ignored. */
+    double max_delta_e;    /**< CIEDE2000 threshold. */
+} PPPlateOptimizeOptions;
+
+/**
+ * One suggested merge: `merge_plate_id` is absorbed into `keep_plate_id`.
+ *
+ * The kept plate keeps its name, colour and screen options. Both ids refer to
+ * the plate list at the time of the optimize call; any merge, split, import or
+ * separation invalidates the suggestion list.
+ */
+typedef struct PPPlateMergeSuggestion {
+    uint32_t struct_size;
+    uint32_t abi_version;
+    uint32_t keep_plate_id;
+    uint32_t merge_plate_id;
+    double delta_e;                    /**< CIEDE2000 between the two inks. */
+    uint32_t merged_coverage_permille; /**< Union estimate, 0..1000. */
+    uint32_t reserved;                 /**< Must be 0. */
+} PPPlateMergeSuggestion;
+
 /* ---- Version / error -------------------------------------------------- */
 
 /** Returns PP_ABI_VERSION compiled into the DLL. */
@@ -287,6 +326,61 @@ PP_API PPStatus PP_CALL pp_project_plate_set_options(
 PP_API PPStatus PP_CALL pp_project_plate_proxy(PPProjectHandle project,
                                                uint32_t plate_id,
                                                PPPixelBufferHandle* out_buffer);
+
+/**
+ * Computes Screen Optimizer merge suggestions without touching any mask.
+ *
+ * Only enabled plates are considered. The plan is deterministic: the closest
+ * pair is merged first, and the plate with higher coverage is kept (an exact
+ * tie keeps the lower plate id). The optimizer is bounded by PP_MAX_PLATES, so
+ * it finishes promptly; the job handle still allows an early cancel and
+ * reports 0..1 progress. The previous suggestion list is replaced on success.
+ */
+PP_API PPStatus PP_CALL pp_project_plate_optimize(
+    PPProjectHandle project, const PPPlateOptimizeOptions* options,
+    PPProgressFn cb, void* user_data, PPJobHandle* out_job);
+
+/**
+ * Number of suggestions from the last successful optimize call.
+ * Returns 0 before the first call and after any plate edit.
+ */
+PP_API PPStatus PP_CALL pp_project_plate_suggestion_count(
+    PPProjectHandle project, uint32_t* out_count);
+
+/**
+ * Fills `out_suggestion` for one optimizer suggestion.
+ * Returns PP_ERR_INVALID_ARG when `index` is out of range.
+ */
+PP_API PPStatus PP_CALL pp_project_plate_suggestion(
+    PPProjectHandle project, uint32_t index,
+    PPPlateMergeSuggestion* out_suggestion);
+
+/**
+ * Merges two plates: the masks are OR-ed (Ink=255 wins), the kept plate keeps
+ * its metadata, and coverage is recomputed from the union. Plate ids are
+ * 0-based indices, so ids after the removed plate shift down by one.
+ * Invalidates optimizer suggestions.
+ *
+ * The merge can be undone with pp_project_plate_split; up to the last four
+ * merges are remembered (LIFO). Pass any two valid, distinct plate ids.
+ */
+PP_API PPStatus PP_CALL pp_project_plate_merge(PPProjectHandle project,
+                                               uint32_t keep_plate_id,
+                                               uint32_t merge_plate_id);
+
+/**
+ * Restores the most recent merge. `plate_id` must be the current id of the
+ * plate that kept the merge, otherwise the call is rejected.
+ *
+ * Both masks, metadata and plate order are restored exactly. Brush edits made
+ * to the merged plate after the merge are discarded with the merge state.
+ */
+PP_API PPStatus PP_CALL pp_project_plate_split(PPProjectHandle project,
+                                               uint32_t plate_id);
+
+/** Number of merges that can still be split (0..4). */
+PP_API PPStatus PP_CALL pp_project_plate_merge_history_count(
+    PPProjectHandle project, uint32_t* out_count);
 
 #ifdef __cplusplus
 } /* extern "C" */

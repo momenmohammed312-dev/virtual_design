@@ -24,6 +24,21 @@ abstract interface class PlateRepository {
   /// updated plate.
   Future<Plate> setOptions(int plateId, PlateSettings settings);
 
+  /// Runs the Screen Optimizer and returns merge suggestions.
+  ///
+  /// The native core only compares representative Lab inks and coverage; no
+  /// mask is modified. Any previous suggestion list is replaced.
+  Future<List<PlateSuggestion>> optimize(PlateOptimizeOptions options);
+
+  /// Merges [mergePlateId] into [keepPlateId] and returns the renumbered plate
+  /// list. The kept plate keeps its name and screen options; the masks are
+  /// OR-ed with `Ink = 255` winning.
+  Future<List<Plate>> mergePlates(int keepPlateId, int mergePlateId);
+
+  /// Restores the most recent merge. [plateId] must be the current id of the
+  /// plate that kept the merge.
+  Future<List<Plate>> splitPlate(int plateId);
+
   /// Requests cooperative cancellation of the running separation.
   ///
   /// The pending [separate] future completes with [PlateCancelled] once the

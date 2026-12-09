@@ -782,6 +782,73 @@ abstract class V2Localizations {
   /// **'أدخل زاوية من 0 إلى أقل من 360.'**
   String get invalidAngle;
 
+  /// No description provided for @optimizerTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'محسّن عدد الشاشات'**
+  String get optimizerTitle;
+
+  /// No description provided for @optimizerHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'يقارن ألوان الشبلونات بـ ΔE₀₀ ويقترح دمج الأقرب أولاً. لا تتغير الأقنعة قبل الضغط على دمج.'**
+  String get optimizerHint;
+
+  /// No description provided for @optimizerThresholdLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'حد الفرق اللوني (ΔE₀₀)'**
+  String get optimizerThresholdLabel;
+
+  /// No description provided for @optimizerThresholdHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'أكبر من صفر — الافتراضي 6'**
+  String get optimizerThresholdHint;
+
+  /// No description provided for @optimizerRun.
+  ///
+  /// In ar, this message translates to:
+  /// **'اقترح دمجاً'**
+  String get optimizerRun;
+
+  /// No description provided for @optimizerEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد ألوان قريبة ضمن هذا الحد.'**
+  String get optimizerEmpty;
+
+  /// No description provided for @optimizerSuggestionLine.
+  ///
+  /// In ar, this message translates to:
+  /// **'دمج {absorb} في {keep} — ΔE {deltaE} · التغطية بعد الدمج {coverage}%'**
+  String optimizerSuggestionLine(
+      String absorb, String keep, String deltaE, String coverage);
+
+  /// No description provided for @optimizerMergeAction.
+  ///
+  /// In ar, this message translates to:
+  /// **'دمج'**
+  String get optimizerMergeAction;
+
+  /// No description provided for @optimizerSplitLast.
+  ///
+  /// In ar, this message translates to:
+  /// **'فك آخر دمج'**
+  String get optimizerSplitLast;
+
+  /// No description provided for @optimizerSplitHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'يفك آخر دمج فقط ويعيد الشبلونتين كما كانتا.'**
+  String get optimizerSplitHint;
+
+  /// No description provided for @optimizerInvalidThreshold.
+  ///
+  /// In ar, this message translates to:
+  /// **'أدخل قيمة رقمية أكبر من صفر.'**
+  String get optimizerInvalidThreshold;
+
   /// No description provided for @dismiss.
   ///
   /// In ar, this message translates to:

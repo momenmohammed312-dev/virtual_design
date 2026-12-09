@@ -25,6 +25,34 @@ public:
     /** Adds an immutable base plate; returns its id (0-based, in order). */
     size_t add_plate(std::vector<uint8_t> ink_mask);
 
+    /**
+     * Replaces the base mask of `plate`; clears its delta tiles and undo
+     * history. Other plates are untouched. Used by the Screen Optimizer after
+     * two masks are OR-ed.
+     */
+    void reset_plate(size_t plate, std::vector<uint8_t> ink_mask);
+
+    /**
+     * Inserts `ink_mask` at `index`; ids at and after `index` shift by one.
+     * The new plate starts with an empty delta layer and undo history.
+     */
+    void insert_plate(size_t index, std::vector<uint8_t> ink_mask);
+
+    /** Removes the plate at `plate`; ids after it shift down by one. */
+    void erase_plate(size_t plate);
+
+    /**
+     * Restores two base masks in one step: `keep_mask` replaces the plate at
+     * `keep`, and `merge_mask` is inserted at `insert_index`. Both replacement
+     * layers are constructed before the store is touched, so a failed
+     * allocation leaves the store unchanged. Used by plate split.
+     */
+    void restore_plates(size_t keep, std::vector<uint8_t> keep_mask,
+                        size_t insert_index, std::vector<uint8_t> merge_mask);
+
+    /** Reserves storage so a later insert_plate does not reallocate. */
+    void reserve_plates(size_t count);
+
     [[nodiscard]] size_t plate_count() const noexcept { return plates_.size(); }
     [[nodiscard]] uint32_t width() const noexcept { return width_; }
     [[nodiscard]] uint32_t height() const noexcept { return height_; }

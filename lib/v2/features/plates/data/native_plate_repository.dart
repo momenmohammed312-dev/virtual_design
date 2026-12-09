@@ -180,6 +180,40 @@ final class NativePlateRepository implements PlateRepository {
   }
 
   @override
+  Future<List<PlateSuggestion>> optimize(PlateOptimizeOptions options) async {
+    final worker = await _ensureWorker();
+    final data = await worker.request('optimize', <String, Object?>{
+      'mode': options.mode.index,
+      'targetCount': options.targetCount,
+      'maxDeltaE': options.maxDeltaE,
+    });
+    final entries = data! as List<Object?>;
+    return <PlateSuggestion>[
+      for (final entry in entries)
+        _suggestionFromMap(entry! as Map<Object?, Object?>),
+    ];
+  }
+
+  @override
+  Future<List<Plate>> mergePlates(int keepPlateId, int mergePlateId) async {
+    final worker = await _ensureWorker();
+    final data = await worker.request('merge', <String, Object?>{
+      'keepPlateId': keepPlateId,
+      'mergePlateId': mergePlateId,
+    });
+    return _platesFromData(data);
+  }
+
+  @override
+  Future<List<Plate>> splitPlate(int plateId) async {
+    final worker = await _ensureWorker();
+    final data = await worker.request('split', <String, Object?>{
+      'plateId': plateId,
+    });
+    return _platesFromData(data);
+  }
+
+  @override
   Future<void> close() async {
     _cancelTimer?.cancel();
     _cancelTimer = null;
@@ -221,6 +255,39 @@ Map<String, Object?> _plateToMap(PrepressPlateInfo plate) {
     'angleDeg': plate.angleDeg,
     'dotShape': plate.dotShape,
     'coveragePermille': plate.coveragePermille,
+  };
+}
+
+List<Plate> _platesFromData(Object? data) {
+  final entries = data! as List<Object?>;
+  return <Plate>[
+    for (final entry in entries) _plateFromMap(entry! as Map<Object?, Object?>),
+  ];
+}
+
+PlateSuggestion _suggestionFromMap(Map<Object?, Object?> map) {
+  return PlateSuggestion(
+    keepPlateId: map['keepPlateId']! as int,
+    mergePlateId: map['mergePlateId']! as int,
+    deltaE: (map['deltaE']! as num).toDouble(),
+    mergedCoveragePermille: map['mergedCoveragePermille']! as int,
+  );
+}
+
+Map<String, Object?> _suggestionToMap(PrepressMergeSuggestion suggestion) {
+  return <String, Object?>{
+    'keepPlateId': suggestion.keepPlateId,
+    'mergePlateId': suggestion.mergePlateId,
+    'deltaE': suggestion.deltaE,
+    'mergedCoveragePermille': suggestion.mergedCoveragePermille,
+  };
+}
+
+PrepressOptimizeMode _toPrepressMode(PlateOptimizeMode mode) {
+  return switch (mode) {
+    PlateOptimizeMode.nearest => PrepressOptimizeMode.nearest,
+    PlateOptimizeMode.targetCount => PrepressOptimizeMode.targetCount,
+    PlateOptimizeMode.closePairs => PrepressOptimizeMode.closePairs,
   };
 }
 
@@ -302,7 +369,8 @@ final class _PlateWorker {
     final id = _nextId++;
     final completer = Completer<Object?>();
     _pending[id] = completer;
-    _commands.send(<String, Object?>{'id': id, 'command': command, ...arguments});
+    _commands
+        .send(<String, Object?>{'id': id, 'command': command, ...arguments});
     return completer.future;
   }
 
@@ -373,7 +441,8 @@ final class _WorkerSession {
           : ffi.Pointer<ffi.NativeFunction<PrepressProgressNative>>.fromAddress(
               progressAddress,
             );
-      final jobSlot = ffi.Pointer<PrepressJobHandle>.fromAddress(jobSlotAddress);
+      final jobSlot =
+          ffi.Pointer<PrepressJobHandle>.fromAddress(jobSlotAddress);
       project.importImage(path, progress: importProgress);
       final plates = project.separate(
         progress: progress,
@@ -417,6 +486,47 @@ final class _WorkerSession {
       ),
     );
     return _plateToMap(project.plateInfo(plateId));
+  }
+
+  List<Map<String, Object?>> optimize(PlateOptimizeOptions options) {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    final suggestions = project.optimize(
+      options: PrepressOptimizeOptions(
+        mode: _toPrepressMode(options.mode),
+        targetCount: options.targetCount,
+        maxDeltaE: options.maxDeltaE,
+      ),
+    );
+    return <Map<String, Object?>>[
+      for (final suggestion in suggestions) _suggestionToMap(suggestion),
+    ];
+  }
+
+  List<Map<String, Object?>> merge(int keepPlateId, int mergePlateId) {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    project.mergePlates(keepPlateId, mergePlateId);
+    return _allPlates(project);
+  }
+
+  List<Map<String, Object?>> split(int plateId) {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    project.splitPlate(plateId);
+    return _allPlates(project);
+  }
+
+  List<Map<String, Object?>> _allPlates(PrepressProject project) {
+    return <Map<String, Object?>>[
+      for (final plate in project.plates) _plateToMap(plate),
+    ];
   }
 
   void dispose() {
@@ -467,6 +577,18 @@ Future<void> _plateWorkerMain(SendPort ready) async {
                 dotShape: message['dotShape']! as int,
               ),
             ),
+          'optimize' => session.optimize(
+              PlateOptimizeOptions(
+                mode: PlateOptimizeMode.values[message['mode']! as int],
+                targetCount: message['targetCount']! as int,
+                maxDeltaE: (message['maxDeltaE']! as num).toDouble(),
+              ),
+            ),
+          'merge' => session.merge(
+              message['keepPlateId']! as int,
+              message['mergePlateId']! as int,
+            ),
+          'split' => session.split(message['plateId']! as int),
           _ => throw PlateFailure('Unknown plate command "$command".'),
         };
         commands.sendPort.send(<String, Object?>{
@@ -481,8 +603,9 @@ Future<void> _plateWorkerMain(SendPort ready) async {
           'id': id,
           'ok': false,
           'cancelled': cancelled,
-          'status':
-              error is PrepressCoreException ? error.status : PrepressStatus.internal,
+          'status': error is PrepressCoreException
+              ? error.status
+              : PrepressStatus.internal,
           'error': error.toString(),
         });
       }

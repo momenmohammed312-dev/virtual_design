@@ -123,7 +123,7 @@ class PrepressCoreBindings {
   late final _pp_project_destroy =
       _pp_project_destroyPtr.asFunction<void Function(PPProjectHandle)>();
 
-  /// ---- M1 operations (scaffold stubs until their work package lands) ----
+  /// ---- M1 operations ----------------------------------------------------
   PPStatus pp_project_import(
     PPProjectHandle project,
     ffi.Pointer<ffi.Char> path_utf8,
@@ -421,6 +421,154 @@ class PrepressCoreBindings {
               ffi.Pointer<PPPixelBufferHandle>)>>('pp_project_plate_proxy');
   late final _pp_project_plate_proxy = _pp_project_plate_proxyPtr.asFunction<
       int Function(PPProjectHandle, int, ffi.Pointer<PPPixelBufferHandle>)>();
+
+  /// Computes Screen Optimizer merge suggestions without touching any mask.
+  ///
+  /// Only enabled plates are considered. The plan is deterministic: the closest
+  /// pair is merged first, and the plate with higher coverage is kept (an exact
+  /// tie keeps the lower plate id). The optimizer is bounded by PP_MAX_PLATES, so
+  /// it finishes promptly; the job handle still allows an early cancel and
+  /// reports 0..1 progress. The previous suggestion list is replaced on success.
+  PPStatus pp_project_plate_optimize(
+    PPProjectHandle project,
+    ffi.Pointer<PPPlateOptimizeOptions> options,
+    PPProgressFn cb,
+    ffi.Pointer<ffi.Void> user_data,
+    ffi.Pointer<PPJobHandle> out_job,
+  ) {
+    return PPStatus.fromValue(_pp_project_plate_optimize(
+      project,
+      options,
+      cb,
+      user_data,
+      out_job,
+    ));
+  }
+
+  late final _pp_project_plate_optimizePtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(
+              PPProjectHandle,
+              ffi.Pointer<PPPlateOptimizeOptions>,
+              PPProgressFn,
+              ffi.Pointer<ffi.Void>,
+              ffi.Pointer<PPJobHandle>)>>('pp_project_plate_optimize');
+  late final _pp_project_plate_optimize =
+      _pp_project_plate_optimizePtr.asFunction<
+          int Function(PPProjectHandle, ffi.Pointer<PPPlateOptimizeOptions>,
+              PPProgressFn, ffi.Pointer<ffi.Void>, ffi.Pointer<PPJobHandle>)>();
+
+  /// Number of suggestions from the last successful optimize call.
+  /// Returns 0 before the first call and after any plate edit.
+  PPStatus pp_project_plate_suggestion_count(
+    PPProjectHandle project,
+    ffi.Pointer<ffi.Uint32> out_count,
+  ) {
+    return PPStatus.fromValue(_pp_project_plate_suggestion_count(
+      project,
+      out_count,
+    ));
+  }
+
+  late final _pp_project_plate_suggestion_countPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(PPProjectHandle,
+              ffi.Pointer<ffi.Uint32>)>>('pp_project_plate_suggestion_count');
+  late final _pp_project_plate_suggestion_count =
+      _pp_project_plate_suggestion_countPtr
+          .asFunction<int Function(PPProjectHandle, ffi.Pointer<ffi.Uint32>)>();
+
+  /// Fills `out_suggestion` for one optimizer suggestion.
+  /// Returns PP_ERR_INVALID_ARG when `index` is out of range.
+  PPStatus pp_project_plate_suggestion(
+    PPProjectHandle project,
+    int index,
+    ffi.Pointer<PPPlateMergeSuggestion> out_suggestion,
+  ) {
+    return PPStatus.fromValue(_pp_project_plate_suggestion(
+      project,
+      index,
+      out_suggestion,
+    ));
+  }
+
+  late final _pp_project_plate_suggestionPtr = _lookup<
+          ffi.NativeFunction<
+              ffi.UnsignedInt Function(PPProjectHandle, ffi.Uint32,
+                  ffi.Pointer<PPPlateMergeSuggestion>)>>(
+      'pp_project_plate_suggestion');
+  late final _pp_project_plate_suggestion =
+      _pp_project_plate_suggestionPtr.asFunction<
+          int Function(
+              PPProjectHandle, int, ffi.Pointer<PPPlateMergeSuggestion>)>();
+
+  /// Merges two plates: the masks are OR-ed (Ink=255 wins), the kept plate keeps
+  /// its metadata, and coverage is recomputed from the union. Plate ids are
+  /// 0-based indices, so ids after the removed plate shift down by one.
+  /// Invalidates optimizer suggestions.
+  ///
+  /// The merge can be undone with pp_project_plate_split; up to the last four
+  /// merges are remembered (LIFO). Pass any two valid, distinct plate ids.
+  PPStatus pp_project_plate_merge(
+    PPProjectHandle project,
+    int keep_plate_id,
+    int merge_plate_id,
+  ) {
+    return PPStatus.fromValue(_pp_project_plate_merge(
+      project,
+      keep_plate_id,
+      merge_plate_id,
+    ));
+  }
+
+  late final _pp_project_plate_mergePtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(PPProjectHandle, ffi.Uint32,
+              ffi.Uint32)>>('pp_project_plate_merge');
+  late final _pp_project_plate_merge = _pp_project_plate_mergePtr
+      .asFunction<int Function(PPProjectHandle, int, int)>();
+
+  /// Restores the most recent merge. `plate_id` must be the current id of the
+  /// plate that kept the merge, otherwise the call is rejected.
+  ///
+  /// Both masks, metadata and plate order are restored exactly. Brush edits made
+  /// to the merged plate after the merge are discarded with the merge state.
+  PPStatus pp_project_plate_split(
+    PPProjectHandle project,
+    int plate_id,
+  ) {
+    return PPStatus.fromValue(_pp_project_plate_split(
+      project,
+      plate_id,
+    ));
+  }
+
+  late final _pp_project_plate_splitPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(
+              PPProjectHandle, ffi.Uint32)>>('pp_project_plate_split');
+  late final _pp_project_plate_split = _pp_project_plate_splitPtr
+      .asFunction<int Function(PPProjectHandle, int)>();
+
+  /// Number of merges that can still be split (0..4).
+  PPStatus pp_project_plate_merge_history_count(
+    PPProjectHandle project,
+    ffi.Pointer<ffi.Uint32> out_count,
+  ) {
+    return PPStatus.fromValue(_pp_project_plate_merge_history_count(
+      project,
+      out_count,
+    ));
+  }
+
+  late final _pp_project_plate_merge_history_countPtr = _lookup<
+          ffi.NativeFunction<
+              ffi.UnsignedInt Function(
+                  PPProjectHandle, ffi.Pointer<ffi.Uint32>)>>(
+      'pp_project_plate_merge_history_count');
+  late final _pp_project_plate_merge_history_count =
+      _pp_project_plate_merge_history_countPtr
+          .asFunction<int Function(PPProjectHandle, ffi.Pointer<ffi.Uint32>)>();
 }
 
 final class PPEngine_T extends ffi.Opaque {}
@@ -459,8 +607,7 @@ enum PPStatus {
       };
 }
 
-/// ---- Result structs ---------------------------------------------------- */
-/// /** Pixel layout of a PPPixelBuffer_T view.
+/// Pixel layout of a PPPixelBuffer_T view.
 enum PPPixelFormat {
   PP_PIXEL_FORMAT_RGBA8(0),
   PP_PIXEL_FORMAT_RGBA16(1);
@@ -639,6 +786,85 @@ final class PPPlateOptions extends ffi.Struct {
 
   @ffi.Uint32()
   external int dot_shape;
+}
+
+/// Screen-Count Optimizer mode.
+enum PPPlateOptimizeMode {
+  /// < At most one merge.
+  PP_PLATE_OPTIMIZE_NEAREST(0),
+
+  /// < Merge until target_count remain.
+  PP_PLATE_OPTIMIZE_TARGET_COUNT(1),
+
+  /// < Merge every pair within max_delta_e.
+  PP_PLATE_OPTIMIZE_CLOSE_PAIRS(2);
+
+  final int value;
+  const PPPlateOptimizeMode(this.value);
+
+  static PPPlateOptimizeMode fromValue(int value) => switch (value) {
+        0 => PP_PLATE_OPTIMIZE_NEAREST,
+        1 => PP_PLATE_OPTIMIZE_TARGET_COUNT,
+        2 => PP_PLATE_OPTIMIZE_CLOSE_PAIRS,
+        _ =>
+          throw ArgumentError("Unknown value for PPPlateOptimizeMode: $value"),
+      };
+}
+
+/// Options for pp_project_plate_optimize.
+///
+/// Versioned struct: set `struct_size` and `abi_version`. Pass a NULL pointer
+/// to use defaults (close_pairs, max_delta_e = 6.0). `max_delta_e` must be
+/// finite and greater than 0; `target_count` only applies to TARGET_COUNT.
+final class PPPlateOptimizeOptions extends ffi.Struct {
+  @ffi.Uint32()
+  external int struct_size;
+
+  @ffi.Uint32()
+  external int abi_version;
+
+  /// < PPPlateOptimizeMode value.
+  @ffi.Uint32()
+  external int mode;
+
+  /// < Final count for TARGET_COUNT, else ignored.
+  @ffi.Uint32()
+  external int target_count;
+
+  /// < CIEDE2000 threshold.
+  @ffi.Double()
+  external double max_delta_e;
+}
+
+/// One suggested merge: `merge_plate_id` is absorbed into `keep_plate_id`.
+///
+/// The kept plate keeps its name, colour and screen options. Both ids refer to
+/// the plate list at the time of the optimize call; any merge, split, import or
+/// separation invalidates the suggestion list.
+final class PPPlateMergeSuggestion extends ffi.Struct {
+  @ffi.Uint32()
+  external int struct_size;
+
+  @ffi.Uint32()
+  external int abi_version;
+
+  @ffi.Uint32()
+  external int keep_plate_id;
+
+  @ffi.Uint32()
+  external int merge_plate_id;
+
+  /// < CIEDE2000 between the two inks.
+  @ffi.Double()
+  external double delta_e;
+
+  /// < Union estimate, 0..1000.
+  @ffi.Uint32()
+  external int merged_coverage_permille;
+
+  /// < Must be 0.
+  @ffi.Uint32()
+  external int reserved;
 }
 
 typedef PPEngineHandle = ffi.Pointer<PPEngine_T>;

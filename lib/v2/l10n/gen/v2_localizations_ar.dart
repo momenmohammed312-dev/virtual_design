@@ -375,5 +375,43 @@ class V2LocalizationsAr extends V2Localizations {
   String get invalidAngle => 'أدخل زاوية من 0 إلى أقل من 360.';
 
   @override
+  String get optimizerTitle => 'محسّن عدد الشاشات';
+
+  @override
+  String get optimizerHint =>
+      'يقارن ألوان الشبلونات بـ ΔE₀₀ ويقترح دمج الأقرب أولاً. لا تتغير الأقنعة قبل الضغط على دمج.';
+
+  @override
+  String get optimizerThresholdLabel => 'حد الفرق اللوني (ΔE₀₀)';
+
+  @override
+  String get optimizerThresholdHint => 'أكبر من صفر — الافتراضي 6';
+
+  @override
+  String get optimizerRun => 'اقترح دمجاً';
+
+  @override
+  String get optimizerEmpty => 'لا توجد ألوان قريبة ضمن هذا الحد.';
+
+  @override
+  String optimizerSuggestionLine(
+      String absorb, String keep, String deltaE, String coverage) {
+    return 'دمج $absorb في $keep — ΔE $deltaE · التغطية بعد الدمج $coverage%';
+  }
+
+  @override
+  String get optimizerMergeAction => 'دمج';
+
+  @override
+  String get optimizerSplitLast => 'فك آخر دمج';
+
+  @override
+  String get optimizerSplitHint =>
+      'يفك آخر دمج فقط ويعيد الشبلونتين كما كانتا.';
+
+  @override
+  String get optimizerInvalidThreshold => 'أدخل قيمة رقمية أكبر من صفر.';
+
+  @override
   String get dismiss => 'إغلاق';
 }

@@ -5,6 +5,7 @@
 #include "core/error.h"
 #include "image/image_buffer.h"
 #include "mask/plate_store.h"
+#include "separation/screen_optimizer.h"
 
 #include <atomic>
 #include <cstdint>
@@ -43,6 +44,21 @@ struct PPPlateMeta {
     float angle_deg = 0.0F;
     uint32_t dot_shape = 0;
     uint32_t coverage_permille = 0;
+    /** Representative Lab colour; internal only, used by the optimizer. */
+    pp::LabColor ink_lab{};
+};
+
+/**
+ * One reversible Screen Optimizer merge. The masks are the pre-merge
+ * composites, so split restores both plates exactly (brush edits made after
+ * the merge are intentionally discarded).
+ */
+struct PPMergeRecord {
+    uint32_t keep_index_before = 0;
+    uint32_t merge_index_before = 0;
+    PPPlateMeta absorbed_meta;
+    std::vector<uint8_t> keep_mask_before;
+    std::vector<uint8_t> merge_mask_before;
 };
 
 struct PPProject_T {
@@ -55,6 +71,12 @@ struct PPProject_T {
     /** Full-resolution Ink=255 masks; replaced by every separation. */
     std::unique_ptr<pp::PlateStore> plates;
     std::vector<PPPlateMeta> plate_meta;
+
+    /** Suggestions from the last pp_project_plate_optimize call. */
+    std::vector<pp::MergeStep> suggestions;
+
+    /** LIFO merge history, oldest first; bounded by kMergeHistoryDepth. */
+    std::vector<PPMergeRecord> merge_history;
 };
 
 /**

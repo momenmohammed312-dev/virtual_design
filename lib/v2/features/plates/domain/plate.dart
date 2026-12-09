@@ -153,6 +153,91 @@ final class PlateSettings {
   int get hashCode => Object.hash(enabled, lpi, angleDeg, dotShape);
 }
 
+/// Screen-Count Optimizer strategy (mirrors PPPlateOptimizeMode).
+enum PlateOptimizeMode {
+  /// Merge at most one pair, and only when it is within the threshold.
+  nearest,
+
+  /// Merge the closest pair repeatedly until [PlateOptimizeOptions.targetCount]
+  /// plates remain.
+  targetCount,
+
+  /// Merge every pair within the threshold, closest first.
+  closePairs,
+}
+
+/// Options for [PlateRepository.optimize].
+@immutable
+final class PlateOptimizeOptions {
+  const PlateOptimizeOptions({
+    this.mode = PlateOptimizeMode.closePairs,
+    this.targetCount = 0,
+    this.maxDeltaE = 6.0,
+  });
+
+  final PlateOptimizeMode mode;
+
+  /// Final plate count for [PlateOptimizeMode.targetCount]; ignored otherwise.
+  final int targetCount;
+
+  /// CIEDE2000 threshold; must be finite and greater than zero.
+  final double maxDeltaE;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is PlateOptimizeOptions &&
+            other.mode == mode &&
+            other.targetCount == targetCount &&
+            other.maxDeltaE == maxDeltaE;
+  }
+
+  @override
+  int get hashCode => Object.hash(mode, targetCount, maxDeltaE);
+}
+
+/// One Screen Optimizer suggestion; ids refer to the plate list at the time
+/// [PlateRepository.optimize] ran.
+@immutable
+final class PlateSuggestion {
+  const PlateSuggestion({
+    required this.keepPlateId,
+    required this.mergePlateId,
+    required this.deltaE,
+    required this.mergedCoveragePermille,
+  });
+
+  final int keepPlateId;
+  final int mergePlateId;
+
+  /// CIEDE2000 distance between the two representative inks.
+  final double deltaE;
+
+  /// Estimated union coverage after the merge, 0..1000 permille.
+  final int mergedCoveragePermille;
+
+  /// Coverage after the merge as a 0..1 fraction.
+  double get mergedCoverage => mergedCoveragePermille / 1000.0;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is PlateSuggestion &&
+            other.keepPlateId == keepPlateId &&
+            other.mergePlateId == mergePlateId &&
+            other.deltaE == deltaE &&
+            other.mergedCoveragePermille == mergedCoveragePermille;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(keepPlateId, mergePlateId, deltaE, mergedCoveragePermille);
+
+  @override
+  String toString() => 'PlateSuggestion($keepPlateId <- $mergePlateId, '
+      'dE: ${deltaE.toStringAsFixed(2)}, coverage: $mergedCoveragePermille‰)';
+}
+
 /// Display-only RGBA8 preview of one plate, copied out of native memory.
 @immutable
 final class PlateProxy {

@@ -113,6 +113,18 @@ PrepressInkKind _toInkKind(int value) {
   );
 }
 
+/// Maps the public optimizer mode onto the native enum.
+PPPlateOptimizeMode _toNativeOptimizeMode(PrepressOptimizeMode mode) {
+  return switch (mode) {
+    PrepressOptimizeMode.nearest =>
+      PPPlateOptimizeMode.PP_PLATE_OPTIMIZE_NEAREST,
+    PrepressOptimizeMode.targetCount =>
+      PPPlateOptimizeMode.PP_PLATE_OPTIMIZE_TARGET_COUNT,
+    PrepressOptimizeMode.closePairs =>
+      PPPlateOptimizeMode.PP_PLATE_OPTIMIZE_CLOSE_PAIRS,
+  };
+}
+
 /// In-process bridge to the PrepressCore C ABI (v2).
 ///
 /// Covers the W1 lifecycle, the W2 image import/proxy, and the W9b plate
@@ -403,6 +415,66 @@ final class PrepressPlateOptions {
   final int dotShape;
 }
 
+/// Screen-Count Optimizer strategy (mirrors PPPlateOptimizeMode).
+enum PrepressOptimizeMode {
+  /// Merge at most one pair, and only when it is within the threshold.
+  nearest,
+
+  /// Merge the closest pair repeatedly until this many plates remain.
+  targetCount,
+
+  /// Merge every pair within the threshold, closest first.
+  closePairs,
+}
+
+/// Options for [PrepressProject.optimize].
+final class PrepressOptimizeOptions {
+  const PrepressOptimizeOptions({
+    this.mode = PrepressOptimizeMode.closePairs,
+    this.targetCount = 0,
+    this.maxDeltaE = 6.0,
+  });
+
+  final PrepressOptimizeMode mode;
+
+  /// Final plate count for [PrepressOptimizeMode.targetCount]; ignored else.
+  final int targetCount;
+
+  /// CIEDE2000 threshold; must be finite and greater than zero.
+  final double maxDeltaE;
+}
+
+/// One suggested Screen Optimizer merge.
+///
+/// [mergePlateId] is absorbed into [keepPlateId]; the kept plate keeps its
+/// name and screen options. Ids refer to the plate list at the time
+/// [PrepressProject.optimize] ran.
+final class PrepressMergeSuggestion {
+  const PrepressMergeSuggestion({
+    required this.keepPlateId,
+    required this.mergePlateId,
+    required this.deltaE,
+    required this.mergedCoveragePermille,
+  });
+
+  final int keepPlateId;
+  final int mergePlateId;
+
+  /// CIEDE2000 distance between the two representative inks.
+  final double deltaE;
+
+  /// Estimated union coverage after the merge, 0..1000 permille.
+  final int mergedCoveragePermille;
+
+  /// Coverage after the merge as a 0..1 fraction.
+  double get mergedCoverage => mergedCoveragePermille / 1000.0;
+
+  @override
+  String toString() => 'PrepressMergeSuggestion($keepPlateId <- '
+      '$mergePlateId, dE: ${deltaE.toStringAsFixed(2)}, '
+      'coverage: $mergedCoveragePermille‰)';
+}
+
 /// Owns a `PPEngineHandle`.
 ///
 /// Destroy every project created from this engine before calling [dispose].
@@ -557,8 +629,7 @@ final class PrepressProject {
     _ensureAlive();
 
     final params = paramsJson.toNativeUtf8();
-    final ownSlot =
-        outJobSlot == null ? calloc<PrepressJobHandle>() : null;
+    final ownSlot = outJobSlot == null ? calloc<PrepressJobHandle>() : null;
     final slot = outJobSlot ?? ownSlot!;
     try {
       if (outJobSlot == null) {
@@ -693,6 +764,161 @@ final class PrepressProject {
       return _copyBuffer(outBuffer.value, 'pp_project_plate_proxy');
     } finally {
       calloc.free(outBuffer);
+    }
+  }
+
+  /// Runs the Screen Optimizer and returns the suggested merge plan.
+  ///
+  /// No mask is touched: this only compares representative Lab inks and
+  /// coverage. The returned list replaces any previous suggestions and is
+  /// cleared by import, separation, merge, split and enable changes. Throws
+  /// [PrepressCoreException] when the project has no plates or the options are
+  /// invalid.
+  ///
+  /// [progress] and [outJobSlot] follow the same threading rules as
+  /// [separate]; use a `NativeCallable.listener` for UI progress.
+  List<PrepressMergeSuggestion> optimize({
+    PrepressOptimizeOptions options = const PrepressOptimizeOptions(),
+    PrepressProgressFn? progress,
+    ffi.Pointer<PrepressJobHandle>? outJobSlot,
+  }) {
+    _ensureAlive();
+
+    final nativeOptions = calloc<PPPlateOptimizeOptions>();
+    final ownSlot = outJobSlot == null ? calloc<PrepressJobHandle>() : null;
+    final slot = outJobSlot ?? ownSlot!;
+    try {
+      if (outJobSlot == null) {
+        slot.value = ffi.nullptr;
+      }
+      nativeOptions.ref
+        ..struct_size = ffi.sizeOf<PPPlateOptimizeOptions>()
+        ..abi_version = PrepressCore.expectedAbiVersion
+        ..mode = _toNativeOptimizeMode(options.mode).value
+        ..target_count = options.targetCount
+        ..max_delta_e = options.maxDeltaE;
+      final status = _core._bindings.pp_project_plate_optimize(
+        _handle,
+        nativeOptions,
+        progress ?? ffi.nullptr,
+        ffi.nullptr,
+        slot,
+      );
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_plate_optimize', status.value);
+      }
+    } finally {
+      if (ownSlot != null) {
+        calloc.free(ownSlot);
+      }
+      calloc.free(nativeOptions);
+    }
+    return suggestions;
+  }
+
+  /// Number of suggestions from the last successful [optimize] call.
+  int get suggestionCount {
+    _ensureAlive();
+
+    final out = calloc<ffi.Uint32>();
+    try {
+      final status =
+          _core._bindings.pp_project_plate_suggestion_count(_handle, out);
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_plate_suggestion_count', status.value);
+      }
+      return out.value;
+    } finally {
+      calloc.free(out);
+    }
+  }
+
+  /// The current Screen Optimizer suggestion list (empty when stale).
+  List<PrepressMergeSuggestion> get suggestions {
+    final count = suggestionCount;
+    return List<PrepressMergeSuggestion>.generate(
+      count,
+      suggestionAt,
+      growable: false,
+    );
+  }
+
+  /// Reads one suggestion from the last successful [optimize] call.
+  ///
+  /// Throws [PrepressCoreException] when [index] is out of range.
+  PrepressMergeSuggestion suggestionAt(int index) {
+    _ensureAlive();
+
+    final out = calloc<PPPlateMergeSuggestion>();
+    try {
+      out.ref
+        ..struct_size = ffi.sizeOf<PPPlateMergeSuggestion>()
+        ..abi_version = PrepressCore.expectedAbiVersion;
+      final status = _core._bindings.pp_project_plate_suggestion(
+        _handle,
+        index,
+        out,
+      );
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_plate_suggestion', status.value);
+      }
+      final suggestion = out.ref;
+      return PrepressMergeSuggestion(
+        keepPlateId: suggestion.keep_plate_id,
+        mergePlateId: suggestion.merge_plate_id,
+        deltaE: suggestion.delta_e,
+        mergedCoveragePermille: suggestion.merged_coverage_permille,
+      );
+    } finally {
+      calloc.free(out);
+    }
+  }
+
+  /// Merges two plates: masks are OR-ed (`Ink = 255` wins) and the kept plate
+  /// keeps its metadata. Later plate ids shift down by one.
+  ///
+  /// The merge can be undone with [splitPlate]; the last four merges are kept.
+  void mergePlates(int keepPlateId, int mergePlateId) {
+    _ensureAlive();
+
+    final status = _core._bindings.pp_project_plate_merge(
+      _handle,
+      keepPlateId,
+      mergePlateId,
+    );
+    if (status != PPStatus.PP_OK) {
+      throw _core._failure('pp_project_plate_merge', status.value);
+    }
+  }
+
+  /// Restores the most recent merge. [plateId] must be the current id of the
+  /// plate that kept the merge.
+  void splitPlate(int plateId) {
+    _ensureAlive();
+
+    final status = _core._bindings.pp_project_plate_split(_handle, plateId);
+    if (status != PPStatus.PP_OK) {
+      throw _core._failure('pp_project_plate_split', status.value);
+    }
+  }
+
+  /// Number of merges that [splitPlate] can still undo (0..4).
+  int get mergeHistoryCount {
+    _ensureAlive();
+
+    final out = calloc<ffi.Uint32>();
+    try {
+      final status =
+          _core._bindings.pp_project_plate_merge_history_count(_handle, out);
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure(
+          'pp_project_plate_merge_history_count',
+          status.value,
+        );
+      }
+      return out.value;
+    } finally {
+      calloc.free(out);
     }
   }
 

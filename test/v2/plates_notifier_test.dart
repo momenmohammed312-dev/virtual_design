@@ -135,7 +135,8 @@ void main() {
       expect(repository.optionsCalls, 1);
     });
 
-    test('surfaces a separation failure without keeping stale plates', () async {
+    test('surfaces a separation failure without keeping stale plates',
+        () async {
       final notifier = container.read(platesProvider.notifier);
       await notifier.separate('C:/designs/logo.png');
 
@@ -161,6 +162,77 @@ void main() {
 
       expect(container.read(platesProvider).error, isNull);
     });
+
+    test('optimizes and stores suggestions', () async {
+      final notifier = container.read(platesProvider.notifier);
+      await notifier.separate('C:/designs/logo.png');
+
+      await notifier.optimize(
+        options: const PlateOptimizeOptions(maxDeltaE: 4),
+      );
+
+      final state = container.read(platesProvider);
+      expect(state.optimizerRan, isTrue);
+      expect(state.suggestions, hasLength(1));
+      expect(repository.optimizeCalls, 1);
+      expect(repository.lastOptimizeOptions?.maxDeltaE, 4);
+      expect(state.busy, isFalse);
+    });
+
+    test('merges a suggestion and splits it back', () async {
+      final notifier = container.read(platesProvider.notifier);
+      await notifier.separate('C:/designs/logo.png');
+      await notifier.optimize();
+      final suggestion = container.read(platesProvider).suggestions.single;
+
+      await notifier.mergeSuggestion(suggestion);
+
+      var state = container.read(platesProvider);
+      expect(repository.mergeCalls, 1);
+      expect(state.plates, hasLength(2));
+      expect(state.selectedPlateId, 0);
+      expect(state.splitPlateId, 0);
+      expect(state.suggestions, isEmpty);
+      expect(state.optimizerRan, isFalse);
+      expect(state.proxy, isNotNull);
+
+      await notifier.splitLastMerge();
+
+      state = container.read(platesProvider);
+      expect(repository.splitCalls, 1);
+      expect(state.plates, hasLength(3));
+      expect(state.splitPlateId, isNull);
+      expect(state.selectedPlateId, 0);
+      expect(state.error, isNull);
+    });
+
+    test('clears suggestions when plate settings change', () async {
+      final notifier = container.read(platesProvider.notifier);
+      await notifier.separate('C:/designs/logo.png');
+      await notifier.optimize();
+      expect(container.read(platesProvider).suggestions, isNotEmpty);
+
+      await notifier.updateSettings(0, const PlateSettings(lpi: 45));
+
+      final state = container.read(platesProvider);
+      expect(state.suggestions, isEmpty);
+      expect(state.optimizerRan, isFalse);
+    });
+
+    test('maps an optimizer failure to a failure code', () async {
+      final notifier = container.read(platesProvider.notifier);
+      await notifier.separate('C:/designs/logo.png');
+      repository.optimizeError = const PlateFailure(
+        'PP_ERR_INVALID_ARG',
+        code: PlateFailureCode.invalidArgument,
+      );
+
+      await notifier.optimize();
+
+      final state = container.read(platesProvider);
+      expect(state.errorCode, PlateFailureCode.invalidArgument);
+      expect(state.busy, isFalse);
+    });
   });
 }
 
@@ -174,10 +246,25 @@ class _FakePlateRepository implements PlateRepository {
   int separateCalls = 0;
   int proxyCalls = 0;
   int optionsCalls = 0;
+  int optimizeCalls = 0;
+  int mergeCalls = 0;
+  int splitCalls = 0;
   int cancelCalls = 0;
   String? lastPath;
+  PlateOptimizeOptions? lastOptimizeOptions;
   Completer<List<Plate>>? separateCompleter;
   Object? separateError;
+  Object? optimizeError;
+  List<Plate> _beforeMerge = const <Plate>[];
+
+  List<PlateSuggestion> suggestions = const <PlateSuggestion>[
+    PlateSuggestion(
+      keepPlateId: 0,
+      mergePlateId: 1,
+      deltaE: 2.5,
+      mergedCoveragePermille: 440,
+    ),
+  ];
 
   final Map<int, PlateProxy> _proxies = <int, PlateProxy>{};
 
@@ -232,6 +319,71 @@ class _FakePlateRepository implements PlateRepository {
     );
     plates[plateId] = updated;
     return Future<Plate>.value(updated);
+  }
+
+  @override
+  Future<List<PlateSuggestion>> optimize(PlateOptimizeOptions options) {
+    optimizeCalls++;
+    lastOptimizeOptions = options;
+    final failure = optimizeError;
+    if (failure != null) {
+      return Future<List<PlateSuggestion>>.error(failure);
+    }
+    return Future<List<PlateSuggestion>>.value(suggestions);
+  }
+
+  @override
+  Future<List<Plate>> mergePlates(int keepPlateId, int mergePlateId) {
+    mergeCalls++;
+    _beforeMerge = List<Plate>.of(plates);
+    final keep = plates[keepPlateId];
+    final merge = plates[mergePlateId];
+    final keptIndex = keepPlateId - (mergePlateId < keepPlateId ? 1 : 0);
+    final mergedCoverage = keep.coveragePermille > merge.coveragePermille
+        ? keep.coveragePermille
+        : merge.coveragePermille;
+
+    final result = <Plate>[
+      for (var i = 0; i < plates.length; i++)
+        if (i != mergePlateId) plates[i],
+    ];
+    result[keptIndex] = Plate(
+      id: keptIndex,
+      name: keep.name,
+      kind: keep.kind,
+      inkRgb: keep.inkRgb,
+      enabled: keep.enabled,
+      lpi: keep.lpi,
+      angleDeg: keep.angleDeg,
+      dotShape: keep.dotShape,
+      coveragePermille: mergedCoverage,
+    );
+    plates
+      ..clear()
+      ..addAll(<Plate>[
+        for (var i = 0; i < result.length; i++)
+          Plate(
+            id: i,
+            name: result[i].name,
+            kind: result[i].kind,
+            inkRgb: result[i].inkRgb,
+            enabled: result[i].enabled,
+            lpi: result[i].lpi,
+            angleDeg: result[i].angleDeg,
+            dotShape: result[i].dotShape,
+            coveragePermille: result[i].coveragePermille,
+          ),
+      ]);
+    return Future<List<Plate>>.value(List<Plate>.of(plates));
+  }
+
+  @override
+  Future<List<Plate>> splitPlate(int plateId) {
+    splitCalls++;
+    plates
+      ..clear()
+      ..addAll(_beforeMerge);
+    return Future<List<Plate>>.value(List<Plate>.of(plates));
   }
 
   @override

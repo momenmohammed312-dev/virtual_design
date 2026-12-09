@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <limits>
 #include <utility>
 #include <vector>
@@ -355,6 +356,64 @@ void test_invalid_strokes() {
     check(!store.redo(plate), "redo on an empty stack returns false");
 }
 
+void test_structural_edits() {
+    pp::PlateStore store(16, 16);
+    const size_t first = store.add_plate(filled(16, 16, 0));
+    const size_t second = store.add_plate(filled(16, 16, 255));
+    check(first == 0 && second == 1, "structural fixture starts with two plates");
+
+    const float dot[] = {8.0F, 8.0F};
+    store.apply_stroke(first, dot, 2.0F, pp::BrushMode::paint);
+    check(store.dirty_tile_count(first) == 1,
+          "a stroke dirties the base plate before a reset");
+    check(store.can_undo(first), "the stroke is undoable before a reset");
+
+    store.reset_plate(first, filled(16, 16, 255));
+    check(store.value_at(first, 0, 0) == 255,
+          "reset_plate installs the new base mask");
+    check(store.dirty_tile_count(first) == 0,
+          "reset_plate clears delta tiles");
+    check(!store.can_undo(first), "reset_plate clears undo history");
+
+    store.insert_plate(1, filled(16, 16, 0));
+    check(store.plate_count() == 3, "insert_plate grows the store");
+    check(store.value_at(1, 0, 0) == 0 && store.value_at(2, 0, 0) == 255,
+          "insert_plate shifts later ids up");
+
+    store.erase_plate(1);
+    check(store.plate_count() == 2 && store.value_at(1, 0, 0) == 255,
+          "erase_plate shifts later ids down");
+
+    store.restore_plates(0, filled(16, 16, 255), 1, filled(16, 16, 0));
+    check(store.plate_count() == 3, "restore_plates inserts the absorbed plate");
+    check(store.value_at(0, 0, 0) == 255 && store.value_at(1, 0, 0) == 0 &&
+              store.value_at(2, 0, 0) == 255,
+          "restore_plates applies both masks at their indices");
+
+    auto expect_invalid = [&](const char* label,
+                              const std::function<void()>& action) {
+        bool threw = false;
+        try {
+            action();
+        } catch (const pp::CoreError& error) {
+            threw = error.status() == PP_ERR_INVALID_ARG;
+        }
+        check(threw, label);
+    };
+    expect_invalid("insert_plate rejects an out-of-range index", [&] {
+        store.insert_plate(99, filled(16, 16, 0));
+    });
+    expect_invalid("erase_plate rejects an out-of-range id", [&] {
+        store.erase_plate(99);
+    });
+    expect_invalid("restore_plates rejects an out-of-range keep id", [&] {
+        store.restore_plates(99, filled(16, 16, 0), 0, filled(16, 16, 0));
+    });
+    expect_invalid("restore_plates rejects an out-of-range insert index", [&] {
+        store.restore_plates(0, filled(16, 16, 0), 99, filled(16, 16, 0));
+    });
+}
+
 }  // namespace
 
 int main() {
@@ -370,6 +429,7 @@ int main() {
     test_per_plate_isolation();
     test_determinism();
     test_invalid_strokes();
+    test_structural_edits();
 
     if (g_failures == 0) {
         std::printf("\nMASK TESTS PASSED\n");

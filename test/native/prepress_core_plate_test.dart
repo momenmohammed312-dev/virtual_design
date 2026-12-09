@@ -331,8 +331,155 @@ void main() {
       expect(project.plateCount, 0);
       expect(project.plates, isEmpty);
     });
+
+    test('optimizes close plates into a deterministic plan', () {
+      final project = newProject();
+      project.importImage(paletteFile.path);
+      project.separate();
+      final plateCount = project.plateCount;
+      expect(plateCount, greaterThanOrEqualTo(2));
+
+      final suggestions = project.optimize(
+        options: const PrepressOptimizeOptions(
+          mode: PrepressOptimizeMode.closePairs,
+          maxDeltaE: 1000,
+        ),
+      );
+
+      expect(suggestions, hasLength(plateCount - 1));
+      expect(project.suggestionCount, suggestions.length);
+      expect(project.suggestions, hasLength(suggestions.length));
+      for (final suggestion in suggestions) {
+        expect(suggestion.keepPlateId, isNot(suggestion.mergePlateId));
+        expect(suggestion.keepPlateId, inInclusiveRange(0, plateCount - 1));
+        expect(suggestion.mergePlateId, inInclusiveRange(0, plateCount - 1));
+        expect(suggestion.deltaE.isFinite, isTrue);
+        expect(suggestion.deltaE, greaterThanOrEqualTo(0));
+        expect(
+          suggestion.mergedCoveragePermille,
+          inInclusiveRange(0, 1000),
+        );
+        expect(
+          suggestion.mergedCoverage,
+          closeTo(suggestion.mergedCoveragePermille / 1000.0, 1e-9),
+        );
+      }
+      expect(
+        () => project.suggestionAt(suggestions.length),
+        _invalidArgument(),
+      );
+
+      final target = plateCount > 2 ? 2 : 1;
+      final targetPlan = project.optimize(
+        options: PrepressOptimizeOptions(
+          mode: PrepressOptimizeMode.targetCount,
+          targetCount: target,
+        ),
+      );
+      expect(targetPlan, hasLength(plateCount - target));
+    });
+
+    test('merges plates and splits the merge back exactly', () {
+      final project = newProject();
+      project.importImage(paletteFile.path);
+      project.separate();
+      final before = project.plates;
+      expect(before.length, greaterThanOrEqualTo(2));
+
+      final suggestion = project
+          .optimize(
+            options: const PrepressOptimizeOptions(
+              mode: PrepressOptimizeMode.nearest,
+              maxDeltaE: 1000,
+            ),
+          )
+          .single;
+      final keepBefore = suggestion.keepPlateId;
+      final mergeBefore = suggestion.mergePlateId;
+      final keepCurrent = keepBefore - (mergeBefore < keepBefore ? 1 : 0);
+
+      project.mergePlates(keepBefore, mergeBefore);
+
+      expect(project.plateCount, before.length - 1);
+      expect(project.mergeHistoryCount, 1);
+      expect(project.suggestionCount, 0);
+      final kept = project.plateInfo(keepCurrent);
+      expect(kept.inkName, before[keepBefore].inkName);
+      expect(kept.inkRgb, before[keepBefore].inkRgb);
+      expect(
+        kept.coveragePermille,
+        greaterThanOrEqualTo(
+          before[keepBefore].coveragePermille <
+                  before[mergeBefore].coveragePermille
+              ? before[mergeBefore].coveragePermille
+              : before[keepBefore].coveragePermille,
+        ),
+      );
+
+      project.splitPlate(keepCurrent);
+
+      expect(project.plateCount, before.length);
+      expect(project.mergeHistoryCount, 0);
+      final restored = project.plates;
+      for (var i = 0; i < before.length; i++) {
+        expect(restored[i].plateId, i);
+        expect(restored[i].inkName, before[i].inkName);
+        expect(restored[i].inkKind, before[i].inkKind);
+        expect(restored[i].inkRgb, before[i].inkRgb);
+        expect(restored[i].enabled, before[i].enabled);
+        expect(restored[i].lpi, before[i].lpi);
+        expect(restored[i].angleDeg, before[i].angleDeg);
+        expect(restored[i].dotShape, before[i].dotShape);
+        expect(restored[i].coveragePermille, before[i].coveragePermille);
+      }
+    });
+
+    test('rejects invalid optimizer and merge requests', () {
+      final empty = newProject();
+      expect(() => empty.optimize(), _invalidArgument());
+
+      final project = newProject();
+      project.importImage(paletteFile.path);
+      project.separate();
+      expect(
+        () => project.optimize(
+          options: const PrepressOptimizeOptions(
+            mode: PrepressOptimizeMode.targetCount,
+          ),
+        ),
+        _invalidArgument(),
+      );
+      expect(
+        () => project.optimize(
+          options: const PrepressOptimizeOptions(maxDeltaE: 0),
+        ),
+        _invalidArgument(),
+      );
+      expect(() => project.mergePlates(0, 0), _invalidArgument());
+      expect(
+        () => project.mergePlates(0, project.plateCount),
+        _invalidArgument(),
+      );
+      expect(() => project.splitPlate(0), _invalidArgument());
+
+      // Changing enable state invalidates the plan.
+      project.optimize(
+        options: const PrepressOptimizeOptions(maxDeltaE: 1000),
+      );
+      expect(project.suggestionCount, greaterThan(0));
+      project.setPlateOptions(0, const PrepressPlateOptions(enabled: false));
+      expect(project.suggestionCount, 0);
+    });
   });
 }
+
+Matcher _invalidArgument() => throwsA(
+      isA<PrepressCoreException>().having(
+        (error) => error.status,
+        'status',
+        PrepressStatus.invalidArgument,
+      ),
+    );
 
 /// Returns `(r, g, b)` of one RGBA8 pixel packed as 0xRRGGBB.
 int _pixelAt(PrepressProxy proxy, int x, int y) {

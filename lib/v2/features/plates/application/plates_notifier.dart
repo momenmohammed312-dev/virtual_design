@@ -21,6 +21,9 @@ final class PlatesState {
     this.cancelling = false,
     this.error,
     this.errorCode,
+    this.suggestions = const <PlateSuggestion>[],
+    this.optimizerRan = false,
+    this.splitPlateId,
   });
 
   /// Path that produced [plates]; null before the first separation.
@@ -52,7 +55,19 @@ final class PlatesState {
   /// Stable classification of [error]; drives the localized headline.
   final PlateFailureCode? errorCode;
 
+  /// Merge plan from the last successful optimizer run.
+  final List<PlateSuggestion> suggestions;
+
+  /// True once [PlatesNotifier.optimize] produced a plan for this plate list.
+  final bool optimizerRan;
+
+  /// Current id of the plate that kept the last merge, or null when there is
+  /// nothing to split. Only one level is exposed in the UI.
+  final int? splitPlateId;
+
   bool get hasPlates => plates.isNotEmpty;
+
+  bool get canSplitMerge => splitPlateId != null;
 
   Plate? get selectedPlate {
     final id = selectedPlateId;
@@ -78,6 +93,9 @@ final class PlatesState {
     bool? cancelling,
     Object? error = _unset,
     Object? errorCode = _unset,
+    List<PlateSuggestion>? suggestions,
+    bool? optimizerRan,
+    Object? splitPlateId = _unset,
   }) {
     return PlatesState(
       sourcePath: sourcePath ?? this.sourcePath,
@@ -94,6 +112,11 @@ final class PlatesState {
       errorCode: identical(errorCode, _unset)
           ? this.errorCode
           : errorCode as PlateFailureCode?,
+      suggestions: suggestions ?? this.suggestions,
+      optimizerRan: optimizerRan ?? this.optimizerRan,
+      splitPlateId: identical(splitPlateId, _unset)
+          ? this.splitPlateId
+          : splitPlateId as int?,
     );
   }
 }
@@ -118,9 +141,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
     if (_disposed || state.busy) {
       return;
     }
-    if (!force &&
-        state.sourcePath == sourcePath &&
-        state.plates.isNotEmpty) {
+    if (!force && state.sourcePath == sourcePath && state.plates.isNotEmpty) {
       return;
     }
 
@@ -244,14 +265,175 @@ class PlatesNotifier extends Notifier<PlatesState> {
           for (final plate in state.plates)
             plate.id == plateId ? updated : plate,
         ],
+        suggestions: const <PlateSuggestion>[],
+        optimizerRan: false,
         error: null,
         errorCode: null,
+      );
+    } on PlateFailure catch (failure) {
+      if (_disposed) {
+        return;
+      }
+      state = state.copyWith(
+        error: failure.details,
+        errorCode: failure.code,
       );
     } on Object catch (error) {
       if (_disposed) {
         return;
       }
       state = state.copyWith(error: error.toString());
+    }
+  }
+
+  /// Runs the Screen Optimizer and stores its merge plan.
+  Future<void> optimize({
+    PlateOptimizeOptions options = const PlateOptimizeOptions(),
+  }) async {
+    if (_disposed || state.busy || state.plates.length < 2) {
+      return;
+    }
+
+    state = state.copyWith(
+      busy: true,
+      error: null,
+      errorCode: null,
+    );
+    try {
+      final suggestions =
+          await ref.read(plateRepositoryProvider).optimize(options);
+      if (_disposed) {
+        return;
+      }
+      state = state.copyWith(
+        busy: false,
+        suggestions: suggestions,
+        optimizerRan: true,
+      );
+    } on PlateFailure catch (failure) {
+      if (_disposed) {
+        return;
+      }
+      state = state.copyWith(
+        busy: false,
+        error: failure.details,
+        errorCode: failure.code,
+      );
+    } on Object catch (error) {
+      if (_disposed) {
+        return;
+      }
+      state = state.copyWith(busy: false, error: error.toString());
+    }
+  }
+
+  /// Merges one suggested pair and selects the kept plate.
+  Future<void> mergeSuggestion(PlateSuggestion suggestion) async {
+    if (_disposed || state.busy || state.plates.length < 2) {
+      return;
+    }
+    final keep = suggestion.keepPlateId;
+    final merge = suggestion.mergePlateId;
+    if (keep == merge ||
+        keep < 0 ||
+        merge < 0 ||
+        keep >= state.plates.length ||
+        merge >= state.plates.length) {
+      return;
+    }
+
+    final sourcePath = state.sourcePath;
+    final keepAfter = keep - (merge < keep ? 1 : 0);
+    ++_proxyRequest; // Invalidate an in-flight proxy select.
+    state = state.copyWith(
+      busy: true,
+      error: null,
+      errorCode: null,
+    );
+    try {
+      final repository = ref.read(plateRepositoryProvider);
+      final plates = await repository.mergePlates(keep, merge);
+      if (_disposed) {
+        return;
+      }
+      final selectedId =
+          keepAfter < plates.length ? keepAfter : plates.length - 1;
+      final proxy = await repository.readProxy(selectedId);
+      if (_disposed) {
+        return;
+      }
+      state = PlatesState(
+        sourcePath: sourcePath,
+        plates: plates,
+        selectedPlateId: selectedId,
+        proxy: proxy,
+        splitPlateId: keepAfter,
+      );
+    } on PlateFailure catch (failure) {
+      if (_disposed) {
+        return;
+      }
+      state = state.copyWith(
+        busy: false,
+        error: failure.details,
+        errorCode: failure.code,
+      );
+    } on Object catch (error) {
+      if (_disposed) {
+        return;
+      }
+      state = state.copyWith(busy: false, error: error.toString());
+    }
+  }
+
+  /// Restores the most recent merge and clears the undo affordance.
+  Future<void> splitLastMerge() async {
+    final splitId = state.splitPlateId;
+    if (_disposed || state.busy || splitId == null) {
+      return;
+    }
+
+    final sourcePath = state.sourcePath;
+    final previousSelected = state.selectedPlateId ?? splitId;
+    ++_proxyRequest;
+    state = state.copyWith(
+      busy: true,
+      error: null,
+      errorCode: null,
+    );
+    try {
+      final repository = ref.read(plateRepositoryProvider);
+      final plates = await repository.splitPlate(splitId);
+      if (_disposed) {
+        return;
+      }
+      final selectedId = previousSelected < plates.length
+          ? previousSelected
+          : plates.length - 1;
+      final proxy = await repository.readProxy(selectedId);
+      if (_disposed) {
+        return;
+      }
+      state = PlatesState(
+        sourcePath: sourcePath,
+        plates: plates,
+        selectedPlateId: selectedId,
+        proxy: proxy,
+      );
+    } on PlateFailure catch (failure) {
+      if (_disposed) {
+        return;
+      }
+      state = state.copyWith(
+        busy: false,
+        error: failure.details,
+        errorCode: failure.code,
+      );
+    } on Object catch (error) {
+      if (_disposed) {
+        return;
+      }
+      state = state.copyWith(busy: false, error: error.toString());
     }
   }
 

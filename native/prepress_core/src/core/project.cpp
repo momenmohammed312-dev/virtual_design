@@ -5,6 +5,7 @@
 #include "image/image_decoder.h"
 #include "image/proxy_builder.h"
 #include "mask/plate_store.h"
+#include "separation/screen_optimizer.h"
 #include "separation/separation_engine.h"
 
 #include <algorithm>
@@ -31,9 +32,13 @@ constexpr int32_t kStageDone = 2;
 constexpr int32_t kStageSeparateLab = 3;
 constexpr int32_t kStageSeparateCluster = 4;
 constexpr int32_t kStageSeparatePlates = 5;
+constexpr int32_t kStageOptimize = 6;
 
 constexpr float kMinLpi = 10.0F;
 constexpr float kMaxLpi = 300.0F;
+
+/** Maximum number of merges that pp_project_plate_split can undo. */
+constexpr size_t kMergeHistoryDepth = 4;
 
 void report_progress(PPProgressFn callback, const PPJob_T& job, float progress,
                      int32_t stage, void* user_data) {
@@ -211,6 +216,15 @@ PPStatus PP_CALL pp_project_create(PPEngineHandle engine,
         }
 
         project->engine = engine;
+        // Keep one slot of headroom so a merge record push cannot fail after
+        // the masks have already been changed.
+        try {
+            project->merge_history.reserve(kMergeHistoryDepth + 1);
+        } catch (const std::bad_alloc&) {
+            delete project;
+            return pp::fail(PP_ERR_OUT_OF_MEMORY,
+                            "pp_project_create: allocation failed");
+        }
         *out_project = project;
         pp::set_last_error("");
         return PP_OK;
@@ -282,6 +296,8 @@ PPStatus PP_CALL pp_project_import(PPProjectHandle project,
         // Plates from a previous document are invalid for the new dimensions.
         project->plates.reset();
         project->plate_meta.clear();
+        project->suggestions.clear();
+        project->merge_history.clear();
 
         job.progress.store(1.0F, std::memory_order_relaxed);
         report_progress(cb, job, 1.0F, kStageDone, user_data);
@@ -368,6 +384,7 @@ PPStatus PP_CALL pp_project_separate(PPProjectHandle project,
             entry.ink_kind = PP_PLATE_KIND_SPOT;
             entry.ink_rgb =
                 pack_rgb(pp::ColorManager::lab_to_srgb8(result.centers[i]));
+            entry.ink_lab = result.centers[i];
             entry.coverage_permille = coverage_permille(ink_pixels, total_pixels);
             meta.push_back(std::move(entry));
 
@@ -379,6 +396,8 @@ PPStatus PP_CALL pp_project_separate(PPProjectHandle project,
 
         project->plates = std::move(store);
         project->plate_meta = std::move(meta);
+        project->suggestions.clear();
+        project->merge_history.clear();
         job.progress.store(1.0F, std::memory_order_relaxed);
         report_progress(cb, job, 1.0F, kStageDone, user_data);
         pp::set_last_error("");
@@ -621,6 +640,10 @@ PPStatus PP_CALL pp_project_plate_set_options(
         }
 
         PPPlateMeta& meta = project->plate_meta[plate_id];
+        if ((meta.enabled != 0) != (options->enabled != 0)) {
+            // The optimizer only considers enabled plates.
+            project->suggestions.clear();
+        }
         meta.enabled = options->enabled;
         meta.lpi = options->lpi;
         meta.angle_deg = options->angle_deg;
@@ -662,4 +685,295 @@ PPStatus PP_CALL pp_project_plate_proxy(PPProjectHandle project,
     });
 }
 
+PPStatus PP_CALL pp_project_plate_optimize(
+    PPProjectHandle project, const PPPlateOptimizeOptions* options,
+    PPProgressFn cb, void* user_data, PPJobHandle* out_job) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || out_job == nullptr) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_optimize: null argument");
+        }
+        *out_job = nullptr;
+        if (project->plates == nullptr || project->plate_meta.empty()) {
+            return pp::fail(
+                PP_ERR_INVALID_ARG,
+                "pp_project_plate_optimize: separate the image first");
+        }
+
+        pp::OptimizeOptions optimize;
+        if (options != nullptr) {
+            const PPStatus header = check_struct_header(
+                options->struct_size, options->abi_version,
+                sizeof(PPPlateOptimizeOptions),
+                "pp_project_plate_optimize");
+            if (header != PP_OK) {
+                return header;
+            }
+            switch (options->mode) {
+                case PP_PLATE_OPTIMIZE_NEAREST:
+                    optimize.mode = pp::OptimizeMode::nearest;
+                    break;
+                case PP_PLATE_OPTIMIZE_TARGET_COUNT:
+                    optimize.mode = pp::OptimizeMode::target_count;
+                    break;
+                case PP_PLATE_OPTIMIZE_CLOSE_PAIRS:
+                    optimize.mode = pp::OptimizeMode::close_pairs;
+                    break;
+                default:
+                    return pp::fail(
+                        PP_ERR_INVALID_ARG,
+                        "pp_project_plate_optimize: unknown mode");
+            }
+            optimize.target_count = options->target_count;
+            optimize.max_delta_e = options->max_delta_e;
+        }
+
+        PPJob_T& job = project->job;
+        job.id = g_next_job_id.fetch_add(1, std::memory_order_relaxed);
+        job.cancelled.store(false, std::memory_order_relaxed);
+        job.progress.store(0.0F, std::memory_order_relaxed);
+        *out_job = &job;
+
+        report_progress(cb, job, 0.1F, kStageOptimize, user_data);
+        if (job.cancelled.load(std::memory_order_relaxed)) {
+            return PP_ERR_CANCELLED;
+        }
+
+        std::vector<pp::OptimizeEntry> entries;
+        entries.reserve(project->plate_meta.size());
+        for (const PPPlateMeta& meta : project->plate_meta) {
+            pp::OptimizeEntry entry;
+            entry.plate_id = meta.plate_id;
+            entry.lab = meta.ink_lab;
+            entry.coverage_permille = meta.coverage_permille;
+            entry.enabled = meta.enabled != 0;
+            entries.push_back(entry);
+        }
+
+        const pp::OptimizePlan plan = pp::plan_optimizer(entries, optimize);
+        if (job.cancelled.load(std::memory_order_relaxed)) {
+            return PP_ERR_CANCELLED;
+        }
+
+        project->suggestions = plan.steps;
+        job.progress.store(1.0F, std::memory_order_relaxed);
+        report_progress(cb, job, 1.0F, kStageDone, user_data);
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_plate_suggestion_count(
+    PPProjectHandle project, uint32_t* out_count) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || out_count == nullptr) {
+            return pp::fail(
+                PP_ERR_INVALID_ARG,
+                "pp_project_plate_suggestion_count: null argument");
+        }
+        *out_count = static_cast<uint32_t>(project->suggestions.size());
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_plate_suggestion(
+    PPProjectHandle project, uint32_t index,
+    PPPlateMergeSuggestion* out_suggestion) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || out_suggestion == nullptr) {
+            return pp::fail(
+                PP_ERR_INVALID_ARG,
+                "pp_project_plate_suggestion: null argument");
+        }
+
+        const PPStatus header = check_struct_header(
+            out_suggestion->struct_size, out_suggestion->abi_version,
+            sizeof(PPPlateMergeSuggestion), "pp_project_plate_suggestion");
+        if (header != PP_OK) {
+            return header;
+        }
+        if (index >= project->suggestions.size()) {
+            return pp::fail(
+                PP_ERR_INVALID_ARG,
+                "pp_project_plate_suggestion: index is out of range");
+        }
+
+        const pp::MergeStep& step = project->suggestions[index];
+        out_suggestion->keep_plate_id = step.keep_plate_id;
+        out_suggestion->merge_plate_id = step.merge_plate_id;
+        out_suggestion->delta_e = step.delta_e;
+        out_suggestion->merged_coverage_permille =
+            step.merged_coverage_permille;
+        out_suggestion->reserved = 0;
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_plate_merge(PPProjectHandle project,
+                                        uint32_t keep_plate_id,
+                                        uint32_t merge_plate_id) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_merge: project is null");
+        }
+        if (keep_plate_id == merge_plate_id) {
+            return pp::fail(
+                PP_ERR_INVALID_ARG,
+                "pp_project_plate_merge: keep and merge ids must differ");
+        }
+        if (project->plates == nullptr || project->plate_meta.size() < 2U) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_merge: fewer than two plates");
+        }
+        const size_t count = project->plate_meta.size();
+        if (keep_plate_id >= count || merge_plate_id >= count) {
+            return pp::fail(
+                PP_ERR_INVALID_ARG,
+                "pp_project_plate_merge: plate_id is out of range");
+        }
+        if (project->plates->plate_count() != count) {
+            return pp::fail(PP_ERR_INTERNAL,
+                            "pp_project_plate_merge: plate store mismatch");
+        }
+
+        const size_t keep = keep_plate_id;
+        const size_t merge = merge_plate_id;
+
+        std::vector<uint8_t> keep_mask = project->plates->composite(keep);
+        std::vector<uint8_t> merge_mask = project->plates->composite(merge);
+        if (keep_mask.size() != merge_mask.size()) {
+            return pp::fail(PP_ERR_INTERNAL,
+                            "pp_project_plate_merge: mask size mismatch");
+        }
+
+        std::vector<uint8_t> union_mask(keep_mask.size(), 0);
+        for (size_t i = 0; i < union_mask.size(); ++i) {
+            union_mask[i] = std::max(keep_mask[i], merge_mask[i]);
+        }
+        const uint64_t ink_pixels = static_cast<uint64_t>(std::count(
+            union_mask.begin(), union_mask.end(), static_cast<uint8_t>(255)));
+        const uint64_t total_pixels =
+            static_cast<uint64_t>(project->plates->width()) *
+            static_cast<uint64_t>(project->plates->height());
+        const uint32_t coverage = coverage_permille(ink_pixels, total_pixels);
+
+        PPMergeRecord record;
+        record.keep_index_before = static_cast<uint32_t>(keep);
+        record.merge_index_before = static_cast<uint32_t>(merge);
+        record.absorbed_meta = project->plate_meta[merge];
+        record.keep_mask_before = std::move(keep_mask);
+        record.merge_mask_before = std::move(merge_mask);
+
+        // Mutate the store first: if layer construction throws, no record
+        // exists and the project is unchanged.
+        project->plates->reset_plate(keep, std::move(union_mask));
+        project->plates->erase_plate(merge);
+
+        project->plate_meta[keep].coverage_permille = coverage;
+        project->plate_meta.erase(
+            project->plate_meta.begin() + static_cast<std::ptrdiff_t>(merge));
+        for (size_t i = 0; i < project->plate_meta.size(); ++i) {
+            project->plate_meta[i].plate_id = static_cast<uint32_t>(i);
+        }
+
+        // Capacity was reserved by pp_project_create, so push cannot allocate.
+        project->merge_history.push_back(std::move(record));
+        if (project->merge_history.size() > kMergeHistoryDepth) {
+            project->merge_history.erase(project->merge_history.begin());
+        }
+        project->suggestions.clear();
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_plate_split(PPProjectHandle project,
+                                        uint32_t plate_id) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_split: project is null");
+        }
+        if (project->plates == nullptr || project->plate_meta.empty()) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_split: no plates");
+        }
+        if (project->merge_history.empty()) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_split: no merge to split");
+        }
+        if (project->plates->plate_count() != project->plate_meta.size()) {
+            return pp::fail(PP_ERR_INTERNAL,
+                            "pp_project_plate_split: plate store mismatch");
+        }
+
+        const PPMergeRecord& record = project->merge_history.back();
+        const size_t keep_current =
+            static_cast<size_t>(record.keep_index_before) -
+            (record.merge_index_before < record.keep_index_before ? 1U : 0U);
+        if (plate_id != keep_current) {
+            return pp::fail(
+                PP_ERR_INVALID_ARG,
+                "pp_project_plate_split: plate_id is not the last merged plate");
+        }
+        if (project->plates->plate_count() >= PP_MAX_PLATES) {
+            return pp::fail(PP_ERR_LIMIT_EXCEEDED,
+                            "pp_project_plate_split: plate limit reached");
+        }
+
+        // Copy before mutating so a failed allocation leaves the project as-is.
+        std::vector<uint8_t> keep_mask = record.keep_mask_before;
+        std::vector<uint8_t> merge_mask = record.merge_mask_before;
+        PPPlateMeta restored = record.absorbed_meta;
+
+        const uint64_t total_pixels =
+            static_cast<uint64_t>(project->plates->width()) *
+            static_cast<uint64_t>(project->plates->height());
+        const uint64_t keep_pixels = static_cast<uint64_t>(std::count(
+            keep_mask.begin(), keep_mask.end(), static_cast<uint8_t>(255)));
+        const uint32_t keep_coverage = coverage_permille(keep_pixels, total_pixels);
+
+        // Reserve both containers before either is mutated so a failed
+        // allocation leaves the project unchanged.
+        project->plate_meta.reserve(PP_MAX_PLATES);
+        project->plates->reserve_plates(project->plates->plate_count() + 1U);
+        project->plates->restore_plates(
+            keep_current, std::move(keep_mask),
+            static_cast<size_t>(record.merge_index_before),
+            std::move(merge_mask));
+
+        project->plate_meta[keep_current].coverage_permille = keep_coverage;
+        project->plate_meta.insert(
+            project->plate_meta.begin() +
+                static_cast<std::ptrdiff_t>(record.merge_index_before),
+            std::move(restored));
+        for (size_t i = 0; i < project->plate_meta.size(); ++i) {
+            project->plate_meta[i].plate_id = static_cast<uint32_t>(i);
+        }
+
+        project->merge_history.pop_back();
+        project->suggestions.clear();
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_plate_merge_history_count(
+    PPProjectHandle project, uint32_t* out_count) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || out_count == nullptr) {
+            return pp::fail(
+                PP_ERR_INVALID_ARG,
+                "pp_project_plate_merge_history_count: null argument");
+        }
+        *out_count = static_cast<uint32_t>(project->merge_history.size());
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
 }  // extern "C"
+

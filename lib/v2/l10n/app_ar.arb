@@ -163,5 +163,24 @@
   "applyPlateSettings": "تطبيق",
   "invalidLpi": "أدخل 0 أو قيمة بين 10 و300.",
   "invalidAngle": "أدخل زاوية من 0 إلى أقل من 360.",
+  "optimizerTitle": "محسّن عدد الشاشات",
+  "optimizerHint": "يقارن ألوان الشبلونات بـ ΔE₀₀ ويقترح دمج الأقرب أولاً. لا تتغير الأقنعة قبل الضغط على دمج.",
+  "optimizerThresholdLabel": "حد الفرق اللوني (ΔE₀₀)",
+  "optimizerThresholdHint": "أكبر من صفر — الافتراضي 6",
+  "optimizerRun": "اقترح دمجاً",
+  "optimizerEmpty": "لا توجد ألوان قريبة ضمن هذا الحد.",
+  "optimizerSuggestionLine": "دمج {absorb} في {keep} — ΔE {deltaE} · التغطية بعد الدمج {coverage}%",
+  "@optimizerSuggestionLine": {
+    "placeholders": {
+      "absorb": { "type": "String" },
+      "keep": { "type": "String" },
+      "deltaE": { "type": "String" },
+      "coverage": { "type": "String" }
+    }
+  },
+  "optimizerMergeAction": "دمج",
+  "optimizerSplitLast": "فك آخر دمج",
+  "optimizerSplitHint": "يفك آخر دمج فقط ويعيد الشبلونتين كما كانتا.",
+  "optimizerInvalidThreshold": "أدخل قيمة رقمية أكبر من صفر.",
   "dismiss": "إغلاق"
 }

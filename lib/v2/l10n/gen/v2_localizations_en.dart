@@ -379,5 +379,44 @@ class V2LocalizationsEn extends V2Localizations {
   String get invalidAngle => 'Enter an angle from 0 up to less than 360.';
 
   @override
+  String get optimizerTitle => 'Screen-count optimizer';
+
+  @override
+  String get optimizerHint =>
+      'Compares plate colors by ΔE₀₀ and suggests merging the closest pair first. Masks change only after you press merge.';
+
+  @override
+  String get optimizerThresholdLabel => 'Color-distance limit (ΔE₀₀)';
+
+  @override
+  String get optimizerThresholdHint => 'Greater than zero — default 6';
+
+  @override
+  String get optimizerRun => 'Suggest merges';
+
+  @override
+  String get optimizerEmpty => 'No close colors within this limit.';
+
+  @override
+  String optimizerSuggestionLine(
+      String absorb, String keep, String deltaE, String coverage) {
+    return 'Merge $absorb into $keep — ΔE $deltaE · merged coverage $coverage%';
+  }
+
+  @override
+  String get optimizerMergeAction => 'Merge';
+
+  @override
+  String get optimizerSplitLast => 'Undo last merge';
+
+  @override
+  String get optimizerSplitHint =>
+      'Undoes only the last merge and restores both plates exactly.';
+
+  @override
+  String get optimizerInvalidThreshold =>
+      'Enter a numeric value greater than zero.';
+
+  @override
   String get dismiss => 'Dismiss';
 }

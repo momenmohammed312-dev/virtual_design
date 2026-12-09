@@ -24,6 +24,58 @@ size_t PlateStore::add_plate(std::vector<uint8_t> ink_mask) {
     return plates_.size() - 1;
 }
 
+void PlateStore::reset_plate(size_t plate, std::vector<uint8_t> ink_mask) {
+    Plate& target = plate_at(plate);
+    Plate replacement{DeltaMaskLayer(width_, height_, std::move(ink_mask)),
+                      UndoStack(undo_depth_)};
+    target = std::move(replacement);
+}
+
+void PlateStore::insert_plate(size_t index, std::vector<uint8_t> ink_mask) {
+    if (index > plates_.size()) {
+        throw CoreError(PP_ERR_INVALID_ARG,
+                        "PlateStore: insert index is out of range");
+    }
+    Plate replacement{DeltaMaskLayer(width_, height_, std::move(ink_mask)),
+                      UndoStack(undo_depth_)};
+    plates_.insert(plates_.begin() + static_cast<std::ptrdiff_t>(index),
+                   std::move(replacement));
+}
+
+void PlateStore::erase_plate(size_t plate) {
+    if (plate >= plates_.size()) {
+        throw CoreError(PP_ERR_INVALID_ARG,
+                        "PlateStore: plate id is out of range");
+    }
+    plates_.erase(plates_.begin() + static_cast<std::ptrdiff_t>(plate));
+}
+
+void PlateStore::restore_plates(size_t keep, std::vector<uint8_t> keep_mask,
+                                size_t insert_index,
+                                std::vector<uint8_t> merge_mask) {
+    if (keep >= plates_.size() || insert_index > plates_.size()) {
+        throw CoreError(PP_ERR_INVALID_ARG,
+                        "PlateStore: restore index is out of range");
+    }
+
+    plates_.reserve(plates_.size() + 1);
+    Plate keep_replacement{
+        DeltaMaskLayer(width_, height_, std::move(keep_mask)),
+        UndoStack(undo_depth_)};
+    Plate insert_replacement{
+        DeltaMaskLayer(width_, height_, std::move(merge_mask)),
+        UndoStack(undo_depth_)};
+
+    plates_[keep] = std::move(keep_replacement);
+    plates_.insert(
+        plates_.begin() + static_cast<std::ptrdiff_t>(insert_index),
+        std::move(insert_replacement));
+}
+
+void PlateStore::reserve_plates(size_t count) {
+    plates_.reserve(count);
+}
+
 PlateStore::Plate& PlateStore::plate_at(size_t plate) {
     if (plate >= plates_.size()) {
         throw CoreError(PP_ERR_INVALID_ARG,
