@@ -577,6 +577,216 @@ abstract class V2Localizations {
   /// In ar, this message translates to:
   /// **'{name} — {width} × {height} بكسل'**
   String fileSummary(String name, String width, String height);
+
+  /// No description provided for @startSeparation.
+  ///
+  /// In ar, this message translates to:
+  /// **'ابدأ الفصل'**
+  String get startSeparation;
+
+  /// No description provided for @separationTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'فصل الألوان'**
+  String get separationTitle;
+
+  /// No description provided for @separationRunning.
+  ///
+  /// In ar, this message translates to:
+  /// **'جارٍ فصل الألوان…'**
+  String get separationRunning;
+
+  /// No description provided for @separationEmpty.
+  ///
+  /// In ar, this message translates to:
+  /// **'لم يُعثر على ألوان قابلة للفصل في هذا التصميم.'**
+  String get separationEmpty;
+
+  /// No description provided for @separationEmptyBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'جرّب تصميمًا يحتوي على ألوان غير بيضاء.'**
+  String get separationEmptyBody;
+
+  /// No description provided for @separationFailedTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر فصل الألوان'**
+  String get separationFailedTitle;
+
+  /// No description provided for @separationFailedBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'راجع التفاصيل التقنية ثم أعد المحاولة.'**
+  String get separationFailedBody;
+
+  /// No description provided for @separationLimitExceededTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'عدد الألوان يتجاوز الحد'**
+  String get separationLimitExceededTitle;
+
+  /// No description provided for @separationLimitExceededBody.
+  ///
+  /// In ar, this message translates to:
+  /// **'الحد الأقصى 32 حبراً للتصميم الواحد. قلّل عدد الألوان أو بسّط التصميم ثم أعد المحاولة.'**
+  String get separationLimitExceededBody;
+
+  /// No description provided for @separationStagePreparing.
+  ///
+  /// In ar, this message translates to:
+  /// **'تجهيز الصورة…'**
+  String get separationStagePreparing;
+
+  /// No description provided for @separationStageLab.
+  ///
+  /// In ar, this message translates to:
+  /// **'تحليل الألوان في Lab…'**
+  String get separationStageLab;
+
+  /// No description provided for @separationStageCluster.
+  ///
+  /// In ar, this message translates to:
+  /// **'تجميع الدرجات اللونية…'**
+  String get separationStageCluster;
+
+  /// No description provided for @separationStagePlates.
+  ///
+  /// In ar, this message translates to:
+  /// **'بناء الشبلونات…'**
+  String get separationStagePlates;
+
+  /// No description provided for @separationStageDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتمل الفصل'**
+  String get separationStageDone;
+
+  /// No description provided for @cancelSeparation.
+  ///
+  /// In ar, this message translates to:
+  /// **'إلغاء الفصل'**
+  String get cancelSeparation;
+
+  /// No description provided for @separationCancelling.
+  ///
+  /// In ar, this message translates to:
+  /// **'جارٍ الإلغاء…'**
+  String get separationCancelling;
+
+  /// No description provided for @platesTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الشبلونات'**
+  String get platesTitle;
+
+  /// No description provided for @plateCount.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count} شبلونة'**
+  String plateCount(String count);
+
+  /// No description provided for @plateCoverage.
+  ///
+  /// In ar, this message translates to:
+  /// **'التغطية {percent}%'**
+  String plateCoverage(String percent);
+
+  /// No description provided for @plateSettingsTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'إعدادات الشبلونة'**
+  String get plateSettingsTitle;
+
+  /// No description provided for @plateLpiLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'التردد (LPI)'**
+  String get plateLpiLabel;
+
+  /// No description provided for @plateLpiHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'0 = غير محدد، أو 10–300'**
+  String get plateLpiHint;
+
+  /// No description provided for @plateLpiShort.
+  ///
+  /// In ar, this message translates to:
+  /// **'LPI'**
+  String get plateLpiShort;
+
+  /// No description provided for @plateAngleLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الزاوية (درجة)'**
+  String get plateAngleLabel;
+
+  /// No description provided for @plateAngleHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'من 0 إلى أقل من 360'**
+  String get plateAngleHint;
+
+  /// No description provided for @plateAngleShort.
+  ///
+  /// In ar, this message translates to:
+  /// **'الزاوية'**
+  String get plateAngleShort;
+
+  /// No description provided for @plateCoverageLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'التغطية'**
+  String get plateCoverageLabel;
+
+  /// No description provided for @plateInkLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الحبر'**
+  String get plateInkLabel;
+
+  /// No description provided for @platePreviewTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'معاينة الشبلونة'**
+  String get platePreviewTitle;
+
+  /// No description provided for @platePreviewHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'معاينة تقريبية بالألوان — الفيلم النهائي 1-bit عند التصدير.'**
+  String get platePreviewHint;
+
+  /// No description provided for @plateEnabled.
+  ///
+  /// In ar, this message translates to:
+  /// **'تفعيل الشبلونة'**
+  String get plateEnabled;
+
+  /// No description provided for @applyPlateSettings.
+  ///
+  /// In ar, this message translates to:
+  /// **'تطبيق'**
+  String get applyPlateSettings;
+
+  /// No description provided for @invalidLpi.
+  ///
+  /// In ar, this message translates to:
+  /// **'أدخل 0 أو قيمة بين 10 و300.'**
+  String get invalidLpi;
+
+  /// No description provided for @invalidAngle.
+  ///
+  /// In ar, this message translates to:
+  /// **'أدخل زاوية من 0 إلى أقل من 360.'**
+  String get invalidAngle;
+
+  /// No description provided for @dismiss.
+  ///
+  /// In ar, this message translates to:
+  /// **'إغلاق'**
+  String get dismiss;
 }
 
 class _V2LocalizationsDelegate extends LocalizationsDelegate<V2Localizations> {

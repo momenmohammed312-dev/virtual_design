@@ -264,4 +264,116 @@ class V2LocalizationsAr extends V2Localizations {
   String fileSummary(String name, String width, String height) {
     return '$name — $width × $height بكسل';
   }
+
+  @override
+  String get startSeparation => 'ابدأ الفصل';
+
+  @override
+  String get separationTitle => 'فصل الألوان';
+
+  @override
+  String get separationRunning => 'جارٍ فصل الألوان…';
+
+  @override
+  String get separationEmpty =>
+      'لم يُعثر على ألوان قابلة للفصل في هذا التصميم.';
+
+  @override
+  String get separationEmptyBody => 'جرّب تصميمًا يحتوي على ألوان غير بيضاء.';
+
+  @override
+  String get separationFailedTitle => 'تعذّر فصل الألوان';
+
+  @override
+  String get separationFailedBody => 'راجع التفاصيل التقنية ثم أعد المحاولة.';
+
+  @override
+  String get separationLimitExceededTitle => 'عدد الألوان يتجاوز الحد';
+
+  @override
+  String get separationLimitExceededBody =>
+      'الحد الأقصى 32 حبراً للتصميم الواحد. قلّل عدد الألوان أو بسّط التصميم ثم أعد المحاولة.';
+
+  @override
+  String get separationStagePreparing => 'تجهيز الصورة…';
+
+  @override
+  String get separationStageLab => 'تحليل الألوان في Lab…';
+
+  @override
+  String get separationStageCluster => 'تجميع الدرجات اللونية…';
+
+  @override
+  String get separationStagePlates => 'بناء الشبلونات…';
+
+  @override
+  String get separationStageDone => 'اكتمل الفصل';
+
+  @override
+  String get cancelSeparation => 'إلغاء الفصل';
+
+  @override
+  String get separationCancelling => 'جارٍ الإلغاء…';
+
+  @override
+  String get platesTitle => 'الشبلونات';
+
+  @override
+  String plateCount(String count) {
+    return '$count شبلونة';
+  }
+
+  @override
+  String plateCoverage(String percent) {
+    return 'التغطية $percent%';
+  }
+
+  @override
+  String get plateSettingsTitle => 'إعدادات الشبلونة';
+
+  @override
+  String get plateLpiLabel => 'التردد (LPI)';
+
+  @override
+  String get plateLpiHint => '0 = غير محدد، أو 10–300';
+
+  @override
+  String get plateLpiShort => 'LPI';
+
+  @override
+  String get plateAngleLabel => 'الزاوية (درجة)';
+
+  @override
+  String get plateAngleHint => 'من 0 إلى أقل من 360';
+
+  @override
+  String get plateAngleShort => 'الزاوية';
+
+  @override
+  String get plateCoverageLabel => 'التغطية';
+
+  @override
+  String get plateInkLabel => 'الحبر';
+
+  @override
+  String get platePreviewTitle => 'معاينة الشبلونة';
+
+  @override
+  String get platePreviewHint =>
+      'معاينة تقريبية بالألوان — الفيلم النهائي 1-bit عند التصدير.';
+
+  @override
+  String get plateEnabled => 'تفعيل الشبلونة';
+
+  @override
+  String get applyPlateSettings => 'تطبيق';
+
+  @override
+  String get invalidLpi => 'أدخل 0 أو قيمة بين 10 و300.';
+
+  @override
+  String get invalidAngle => 'أدخل زاوية من 0 إلى أقل من 360.';
+
+  @override
+  String get dismiss => 'إغلاق';
 }

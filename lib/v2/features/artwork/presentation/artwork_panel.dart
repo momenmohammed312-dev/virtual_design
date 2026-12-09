@@ -8,9 +8,16 @@ import 'rgba_preview.dart';
 
 /// Preview and import surface for the current artwork.
 class ArtworkPanel extends ConsumerWidget {
-  const ArtworkPanel({super.key, required this.onImport});
+  const ArtworkPanel({
+    super.key,
+    required this.onImport,
+    this.onStartSeparation,
+  });
 
   final VoidCallback onImport;
+
+  /// Opens the separation step; null disables the action.
+  final VoidCallback? onStartSeparation;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -51,12 +58,19 @@ class ArtworkPanel extends ConsumerWidget {
                     ],
                   ),
                 ),
-                if (data != null)
+                if (data != null) ...[
+                  FilledButton.icon(
+                    onPressed: isImporting ? null : onStartSeparation,
+                    icon: const Icon(Icons.layers_outlined, size: 18),
+                    label: Text(l10n.startSeparation),
+                  ),
+                  const SizedBox(width: 8),
                   FilledButton.tonalIcon(
                     onPressed: isImporting ? null : onImport,
                     icon: const Icon(Icons.swap_horiz, size: 18),
                     label: Text(l10n.changeImage),
                   ),
+                ],
               ],
             ),
             const SizedBox(height: 16),

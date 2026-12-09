@@ -1,0 +1,890 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/app_locale.dart';
+import '../../../core/format.dart';
+import '../../../core/l10n_ext.dart';
+import '../../job_setup/presentation/widgets/step_rail.dart';
+import '../application/plates_notifier.dart';
+import '../domain/plate.dart';
+import 'film_preview.dart';
+
+/// Step 2 of the M1 workflow: review the separated plates and their options.
+class SeparationScreen extends ConsumerStatefulWidget {
+  const SeparationScreen({super.key, required this.sourcePath});
+
+  final String sourcePath;
+
+  @override
+  ConsumerState<SeparationScreen> createState() => _SeparationScreenState();
+}
+
+class _SeparationScreenState extends ConsumerState<SeparationScreen> {
+  bool _negative = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      ref.read(platesProvider.notifier).separate(widget.sourcePath);
+    });
+  }
+
+  Future<void> _retry() {
+    return ref
+        .read(platesProvider.notifier)
+        .separate(widget.sourcePath, force: true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final state = ref.watch(platesProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: 64,
+        titleSpacing: 16,
+        title: Text(
+          l10n.separationTitle,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () => ref.read(appLocaleProvider.notifier).toggle(),
+            icon: const Icon(Icons.translate, size: 18),
+            label: Text(l10n.switchLanguage),
+          ),
+          const SizedBox(width: 16),
+        ],
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(48),
+          child: StepRail(activeIndex: 1),
+        ),
+      ),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (state.busy && state.hasPlates)
+              const LinearProgressIndicator(minHeight: 2),
+            Expanded(child: _buildBody(state)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody(PlatesState state) {
+    if (state.busy && !state.hasPlates) {
+      return _SeparationProgress(
+        state: state,
+        onCancel: () => ref.read(platesProvider.notifier).cancel(),
+      );
+    }
+
+    if (state.error != null && !state.hasPlates) {
+      return _SeparationError(
+        details: state.error!,
+        code: state.errorCode,
+        onRetry: _retry,
+      );
+    }
+
+    if (!state.hasPlates) {
+      return _SeparationEmpty(onRetry: _retry);
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 1100;
+        final sidebar = _sidebarChildren(state);
+        final preview = _buildPreview(state);
+
+        if (wide) {
+          return Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(24, 20, 24, 24),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 460,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (state.error != null) ...[
+                          _ErrorBanner(
+                            details: state.error!,
+                            onDismiss: () =>
+                                ref.read(platesProvider.notifier).clearError(),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        ...sidebar,
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 20),
+                Expanded(child: preview),
+              ],
+            ),
+          );
+        }
+
+        return SingleChildScrollView(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (state.error != null) ...[
+                _ErrorBanner(
+                  details: state.error!,
+                  onDismiss: () =>
+                      ref.read(platesProvider.notifier).clearError(),
+                ),
+                const SizedBox(height: 12),
+              ],
+              ...sidebar,
+              const SizedBox(height: 16),
+              SizedBox(height: 520, child: preview),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  List<Widget> _sidebarChildren(PlatesState state) {
+    final selected = state.selectedPlate;
+    return <Widget>[
+      PlateListPanel(
+        plates: state.plates,
+        selectedId: state.selectedPlateId,
+        onSelect: (id) => ref.read(platesProvider.notifier).select(id),
+        onToggle: (plate, enabled) {
+          ref.read(platesProvider.notifier).updateSettings(
+                plate.id,
+                PlateSettings(
+                  enabled: enabled,
+                  lpi: plate.lpi,
+                  angleDeg: plate.angleDeg,
+                  dotShape: plate.dotShape,
+                ),
+              );
+        },
+      ),
+      if (selected != null) ...[
+        const SizedBox(height: 16),
+        PlateSettingsEditor(
+          key: ValueKey<int>(selected.id),
+          plate: selected,
+          onApply: (settings) => ref
+              .read(platesProvider.notifier)
+              .updateSettings(selected.id, settings),
+        ),
+      ],
+    ];
+  }
+
+  Widget _buildPreview(PlatesState state) {
+    final l10n = context.l10n;
+    final plate = state.selectedPlate;
+    final proxy = state.proxy;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.platePreviewTitle,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        l10n.platePreviewHint,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: <ButtonSegment<bool>>[
+                    ButtonSegment<bool>(
+                      value: false,
+                      label: Text(l10n.polarityPositive),
+                    ),
+                    ButtonSegment<bool>(
+                      value: true,
+                      label: Text(l10n.polarityNegative),
+                    ),
+                  ],
+                  selected: <bool>{_negative},
+                  onSelectionChanged: (selection) {
+                    setState(() => _negative = selection.first);
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Expanded(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(11),
+                  child: proxy == null
+                      ? const Center(child: CircularProgressIndicator())
+                      : FilmPreview(proxy: proxy, negative: _negative),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (plate != null)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  _InfoChip(
+                    label: l10n.plateLpiShort,
+                    value: formatDecimal(plate.lpi),
+                  ),
+                  _InfoChip(
+                    label: l10n.plateAngleShort,
+                    value: '${formatDecimal(plate.angleDeg)}°',
+                  ),
+                  _InfoChip(
+                    label: l10n.plateCoverageLabel,
+                    value:
+                        '${(plate.coverage * 100).toStringAsFixed(1)}%',
+                  ),
+                  _InfoChip(
+                    label: l10n.plateInkLabel,
+                    value: plate.inkHex,
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One row per plate: enable switch, swatch, name, coverage.
+class PlateListPanel extends StatelessWidget {
+  const PlateListPanel({
+    super.key,
+    required this.plates,
+    required this.selectedId,
+    required this.onSelect,
+    required this.onToggle,
+  });
+
+  final List<Plate> plates;
+  final int? selectedId;
+  final ValueChanged<int> onSelect;
+  final void Function(Plate plate, bool enabled) onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+
+    return Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.platesTitle,
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                Text(
+                  l10n.plateCount('${plates.length}'),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          for (var index = 0; index < plates.length; index++) ...[
+            if (index > 0) const Divider(height: 1, indent: 16, endIndent: 16),
+            _PlateRow(
+              plate: plates[index],
+              selected: plates[index].id == selectedId,
+              onSelect: () => onSelect(plates[index].id),
+              onToggle: (enabled) => onToggle(plates[index], enabled),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PlateRow extends StatelessWidget {
+  const _PlateRow({
+    required this.plate,
+    required this.selected,
+    required this.onSelect,
+    required this.onToggle,
+  });
+
+  final Plate plate;
+  final bool selected;
+  final VoidCallback onSelect;
+  final ValueChanged<bool> onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Material(
+      color: selected
+          ? scheme.primary.withValues(alpha: 0.06)
+          : Colors.transparent,
+      child: InkWell(
+        onTap: onSelect,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(6, 4, 16, 4),
+          child: Row(
+            children: [
+              Semantics(
+                label: l10n.plateEnabled,
+                child: Switch(
+                  value: plate.enabled,
+                  onChanged: onToggle,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Container(
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                  color: Color(0xFF000000 | plate.inkRgb),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: scheme.outlineVariant),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      plate.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      l10n.plateCoverage(
+                        (plate.coverage * 100).toStringAsFixed(1),
+                      ),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (plate.lpi > 0)
+                Text(
+                  '${formatDecimal(plate.lpi)} ${l10n.plateLpiShort}',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// LPI / angle editor for the selected plate.
+class PlateSettingsEditor extends StatefulWidget {
+  const PlateSettingsEditor({
+    super.key,
+    required this.plate,
+    required this.onApply,
+  });
+
+  final Plate plate;
+  final ValueChanged<PlateSettings> onApply;
+
+  @override
+  State<PlateSettingsEditor> createState() => _PlateSettingsEditorState();
+}
+
+class _PlateSettingsEditorState extends State<PlateSettingsEditor> {
+  late final TextEditingController _lpiController;
+  late final TextEditingController _angleController;
+  String? _lpiError;
+  String? _angleError;
+
+  @override
+  void initState() {
+    super.initState();
+    _lpiController = TextEditingController(text: formatDecimal(widget.plate.lpi));
+    _angleController =
+        TextEditingController(text: formatDecimal(widget.plate.angleDeg));
+  }
+
+  @override
+  void dispose() {
+    _lpiController.dispose();
+    _angleController.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    final l10n = context.l10n;
+    final lpi = parseDecimal(_lpiController.text);
+    final angle = parseDecimal(_angleController.text);
+
+    final lpiError =
+        lpi == null || !PlateSettings.isValidLpi(lpi) ? l10n.invalidLpi : null;
+    final angleError = angle == null || !PlateSettings.isValidAngle(angle)
+        ? l10n.invalidAngle
+        : null;
+
+    setState(() {
+      _lpiError = lpiError;
+      _angleError = angleError;
+    });
+    if (lpiError != null || angleError != null) {
+      return;
+    }
+
+    widget.onApply(
+      PlateSettings(
+        enabled: widget.plate.enabled,
+        lpi: lpi!,
+        angleDeg: angle!,
+        dotShape: widget.plate.dotShape,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.plateSettingsTitle,
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _lpiController,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: l10n.plateLpiLabel,
+                      hintText: l10n.plateLpiHint,
+                      errorText: _lpiError,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: _angleController,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: l10n.plateAngleLabel,
+                      hintText: l10n.plateAngleHint,
+                      errorText: _angleError,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FilledButton(
+                onPressed: _apply,
+                child: Text(l10n.applyPlateSettings),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Indeterminate-to-determinate progress with a cooperative cancel button.
+class _SeparationProgress extends StatelessWidget {
+  const _SeparationProgress({required this.state, required this.onCancel});
+
+  final PlatesState state;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final progress = state.progress;
+    final percent = progress == null
+        ? null
+        : (progress.clamp(0.0, 1.0).toDouble() * 100).round();
+    final stageLabel = switch (state.progressStage) {
+      0 || 1 => l10n.separationStagePreparing,
+      3 => l10n.separationStageLab,
+      4 => l10n.separationStageCluster,
+      5 => l10n.separationStagePlates,
+      2 => l10n.separationStageDone,
+      _ => l10n.separationRunning,
+    };
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.auto_awesome_outlined,
+                size: 44,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(height: 14),
+              Text(
+                l10n.separationRunning,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 18),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 8,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      stageLabel,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  if (percent != null)
+                    Text(
+                      '$percent%',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              FilledButton.tonalIcon(
+                onPressed: state.cancelling ? null : onCancel,
+                icon: state.cancelling
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.stop_circle_outlined, size: 18),
+                label: Text(
+                  state.cancelling
+                      ? l10n.separationCancelling
+                      : l10n.cancelSeparation,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SeparationError extends StatelessWidget {
+  const _SeparationError({
+    required this.details,
+    required this.code,
+    required this.onRetry,
+  });
+
+  final String details;
+  final PlateFailureCode? code;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final limitExceeded = code == PlateFailureCode.limitExceeded;
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.error_outline,
+                size: 44,
+                color: theme.colorScheme.error,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                limitExceeded
+                    ? l10n.separationLimitExceededTitle
+                    : l10n.separationFailedTitle,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                limitExceeded
+                    ? l10n.separationLimitExceededBody
+                    : l10n.separationFailedBody,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: EdgeInsets.zero,
+                title: Text(
+                  l10n.technicalDetails,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: SelectableText(
+                      details,
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(fontFamily: 'Consolas'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh, size: 18),
+                label: Text(l10n.retry),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SeparationEmpty extends StatelessWidget {
+  const _SeparationEmpty({required this.onRetry});
+
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.layers_clear_outlined,
+              size: 48,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              l10n.separationEmpty,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              l10n.separationEmptyBody,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.tonalIcon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(l10n.retry),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.details, required this.onDismiss});
+
+  final String details;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+
+    return Material(
+      color: theme.colorScheme.errorContainer,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 6, 10),
+        child: Row(
+          children: [
+            Icon(
+              Icons.error_outline,
+              size: 18,
+              color: theme.colorScheme.onErrorContainer,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${l10n.separationFailedTitle}: $details',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onErrorContainer,
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: onDismiss,
+              tooltip: l10n.dismiss,
+              icon: const Icon(Icons.close, size: 18),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoChip extends StatelessWidget {
+  const _InfoChip({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding:
+          const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$label: ',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          Text(
+            value,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

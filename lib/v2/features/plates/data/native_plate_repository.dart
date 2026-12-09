@@ -1,0 +1,506 @@
+import 'dart:async';
+import 'dart:ffi' as ffi;
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:ffi/ffi.dart';
+
+import '../../../../core/native/prepress_core.dart';
+import '../application/plate_repository.dart';
+import '../domain/plate.dart';
+
+/// Runs the whole native plate session inside one long-lived worker isolate.
+///
+/// The engine, project, image and full-resolution masks stay in the worker.
+/// Only plate metadata and the display proxy (max 1500 px) travel back. The
+/// session persists between calls, so selecting a plate or changing LPI/angle
+/// does not re-separate.
+///
+/// A raw job-handle address is shared with the main isolate solely for
+/// cooperative cancellation; the native function only flips an atomic flag.
+final class NativePlateRepository implements PlateRepository {
+  _PlateWorker? _worker;
+  PrepressCore? _canceller;
+  ffi.Pointer<PrepressJobHandle>? _jobSlot;
+  Timer? _cancelTimer;
+  bool _cancelRequested = false;
+
+  Future<_PlateWorker> _ensureWorker() async {
+    final existing = _worker;
+    if (existing != null && !existing.isClosed) {
+      return existing;
+    }
+    final worker = await _PlateWorker.spawn();
+    _worker = worker;
+    return worker;
+  }
+
+  @override
+  Future<List<Plate>> separate(
+    String sourcePath, {
+    void Function(PlateProgress progress)? onProgress,
+  }) async {
+    _cancelRequested = false;
+    _cancelTimer?.cancel();
+    _cancelTimer = null;
+
+    final slot = _jobSlot ??= calloc<PrepressJobHandle>();
+    slot.value = ffi.nullptr;
+
+    // Import maps to the first 10% (decode + proxy), separation to the rest.
+    final progressSink = onProgress;
+    final importCallable = progressSink == null
+        ? null
+        : ffi.NativeCallable<PrepressProgressNative>.listener(
+            (
+              int jobId,
+              double progress,
+              int stage,
+              ffi.Pointer<ffi.Void> userData,
+            ) {
+              progressSink(
+                PlateProgress(
+                  jobId: jobId,
+                  progress: (progress * 0.1).clamp(0.0, 1.0).toDouble(),
+                  stage: stage == 2 ? 1 : stage,
+                ),
+              );
+            },
+          );
+    final separationCallable = progressSink == null
+        ? null
+        : ffi.NativeCallable<PrepressProgressNative>.listener(
+            (
+              int jobId,
+              double progress,
+              int stage,
+              ffi.Pointer<ffi.Void> userData,
+            ) {
+              progressSink(
+                PlateProgress(
+                  jobId: jobId,
+                  progress: (0.1 + progress * 0.9).clamp(0.0, 1.0).toDouble(),
+                  stage: stage,
+                ),
+              );
+            },
+          );
+
+    try {
+      final worker = await _ensureWorker();
+      final data = await worker.request('separate', <String, Object?>{
+        'path': sourcePath,
+        'jobSlot': slot.address,
+        'importProgress': importCallable?.nativeFunction.address ?? 0,
+        'progress': separationCallable?.nativeFunction.address ?? 0,
+      });
+      final entries = data! as List<Object?>;
+      return <Plate>[
+        for (final entry in entries)
+          _plateFromMap(entry! as Map<Object?, Object?>),
+      ];
+    } finally {
+      importCallable?.close();
+      separationCallable?.close();
+      _cancelTimer?.cancel();
+      _cancelTimer = null;
+      _cancelRequested = false;
+    }
+  }
+
+  @override
+  void cancelSeparation() {
+    if (_cancelRequested) {
+      return;
+    }
+    _cancelRequested = true;
+    _tryCancel();
+    if (_cancelRequested) {
+      // Native publishes the job handle at the start of the call; poll briefly
+      // until it appears so a very early cancel is not lost.
+      _cancelTimer ??= Timer.periodic(
+        const Duration(milliseconds: 50),
+        (_) => _tryCancel(),
+      );
+    }
+  }
+
+  void _tryCancel() {
+    if (!_cancelRequested) {
+      return;
+    }
+    final slot = _jobSlot;
+    if (slot == null) {
+      return;
+    }
+    final job = slot.value;
+    if (job == ffi.nullptr) {
+      return;
+    }
+
+    _cancelRequested = false;
+    _cancelTimer?.cancel();
+    _cancelTimer = null;
+    try {
+      (_canceller ??= PrepressCore.open()).cancelJobAtAddress(job.address);
+    } on Object {
+      // Best-effort cancel: if the DLL cannot be opened here the worker still
+      // finishes normally and the UI simply keeps the result.
+    }
+  }
+
+  @override
+  Future<PlateProxy> readProxy(int plateId) async {
+    final worker = await _ensureWorker();
+    final data = await worker.request('proxy', <String, Object?>{
+      'plateId': plateId,
+    });
+    final map = data! as Map<Object?, Object?>;
+    final transferable = map['rgba']! as TransferableTypedData;
+    return PlateProxy(
+      width: map['width']! as int,
+      height: map['height']! as int,
+      rgbaBytes: transferable.materialize().asUint8List(),
+    );
+  }
+
+  @override
+  Future<Plate> setOptions(int plateId, PlateSettings settings) async {
+    final worker = await _ensureWorker();
+    final data = await worker.request('setOptions', <String, Object?>{
+      'plateId': plateId,
+      'enabled': settings.enabled,
+      'lpi': settings.lpi,
+      'angleDeg': settings.angleDeg,
+      'dotShape': settings.dotShape,
+    });
+    return _plateFromMap(data! as Map<Object?, Object?>);
+  }
+
+  @override
+  Future<void> close() async {
+    _cancelTimer?.cancel();
+    _cancelTimer = null;
+    _cancelRequested = false;
+    final worker = _worker;
+    _worker = null;
+    await worker?.close();
+    final slot = _jobSlot;
+    _jobSlot = null;
+    if (slot != null) {
+      calloc.free(slot);
+    }
+    _canceller = null;
+  }
+}
+
+Plate _plateFromMap(Map<Object?, Object?> map) {
+  return Plate(
+    id: map['id']! as int,
+    name: map['name']! as String,
+    kind: (map['kind']! as int) == 0 ? PlateKind.process : PlateKind.spot,
+    inkRgb: map['inkRgb']! as int,
+    enabled: map['enabled']! as bool,
+    lpi: (map['lpi']! as num).toDouble(),
+    angleDeg: (map['angleDeg']! as num).toDouble(),
+    dotShape: map['dotShape']! as int,
+    coveragePermille: map['coveragePermille']! as int,
+  );
+}
+
+Map<String, Object?> _plateToMap(PrepressPlateInfo plate) {
+  return <String, Object?>{
+    'id': plate.plateId,
+    'name': plate.inkName,
+    'kind': plate.inkKind == PrepressInkKind.process ? 0 : 1,
+    'inkRgb': plate.inkRgb,
+    'enabled': plate.enabled,
+    'lpi': plate.lpi,
+    'angleDeg': plate.angleDeg,
+    'dotShape': plate.dotShape,
+    'coveragePermille': plate.coveragePermille,
+  };
+}
+
+/// Main-isolate handle to the worker. Requests are correlated by an integer id.
+final class _PlateWorker {
+  _PlateWorker._(this._isolate, this._commands, this._responses, this._pending);
+
+  final Isolate _isolate;
+  final SendPort _commands;
+  final ReceivePort _responses;
+  final Map<int, Completer<Object?>> _pending;
+  int _nextId = 1;
+  bool _closed = false;
+
+  bool get isClosed => _closed;
+
+  static Future<_PlateWorker> spawn() async {
+    final responses = ReceivePort();
+    final ready = Completer<SendPort>();
+    final pending = <int, Completer<Object?>>{};
+
+    responses.listen((message) {
+      if (message is SendPort) {
+        if (!ready.isCompleted) {
+          ready.complete(message);
+        }
+        return;
+      }
+      if (message is List && message.length == 2) {
+        final failure = PlateFailure('Plate worker failed: ${message.first}');
+        for (final completer in pending.values) {
+          if (!completer.isCompleted) {
+            completer.completeError(failure);
+          }
+        }
+        pending.clear();
+        return;
+      }
+      if (message is! Map) {
+        return;
+      }
+      final id = message['id'];
+      if (id is! int) {
+        return;
+      }
+      final completer = pending.remove(id);
+      if (completer == null) {
+        return;
+      }
+      if (message['ok'] == true) {
+        completer.complete(message['data']);
+      } else if (message['cancelled'] == true) {
+        completer.completeError(const PlateCancelled());
+      } else {
+        completer.completeError(
+          PlateFailure(
+            '${message['error']}',
+            code: _failureCode(message['status']),
+          ),
+        );
+      }
+    });
+
+    final isolate = await Isolate.spawn(
+      _plateWorkerMain,
+      responses.sendPort,
+      onError: responses.sendPort,
+    );
+    final commands = await ready.future;
+    return _PlateWorker._(isolate, commands, responses, pending);
+  }
+
+  Future<Object?> request(String command, Map<String, Object?> arguments) {
+    if (_closed) {
+      return Future<Object?>.error(
+        const PlateFailure('The plate worker is closed.'),
+      );
+    }
+    final id = _nextId++;
+    final completer = Completer<Object?>();
+    _pending[id] = completer;
+    _commands.send(<String, Object?>{'id': id, 'command': command, ...arguments});
+    return completer.future;
+  }
+
+  Future<void> close() async {
+    if (_closed) {
+      return;
+    }
+    _closed = true;
+
+    final id = _nextId++;
+    final completer = Completer<Object?>();
+    _pending[id] = completer;
+    _commands.send(<String, Object?>{'id': id, 'command': 'dispose'});
+    try {
+      await completer.future.timeout(const Duration(seconds: 2));
+    } on Object {
+      // The isolate is killed below even when dispose does not reply in time.
+    }
+    _pending.remove(id);
+
+    _isolate.kill(priority: Isolate.immediate);
+    _responses.close();
+    const failure = PlateFailure('The plate worker was closed.');
+    for (final pending in _pending.values) {
+      if (!pending.isCompleted) {
+        pending.completeError(failure);
+      }
+    }
+    _pending.clear();
+  }
+}
+
+/// Owns the native project inside the worker isolate.
+final class _WorkerSession {
+  PrepressEngine? _engine;
+  PrepressProject? _project;
+
+  void _ensureEngine() {
+    if (_engine != null) {
+      return;
+    }
+    final core = PrepressCore.open();
+    _engine = core.createEngine(
+      maxThreads: math.max(1, Platform.numberOfProcessors - 1),
+      ramBudgetBytes: 1 << 30,
+    );
+  }
+
+  List<Map<String, Object?>> separate(
+    String path,
+    int jobSlotAddress,
+    int importProgressAddress,
+    int progressAddress,
+  ) {
+    _ensureEngine();
+    _project?.dispose();
+    _project = null;
+
+    final project = _engine!.createProject();
+    try {
+      final importProgress = importProgressAddress == 0
+          ? null
+          : ffi.Pointer<ffi.NativeFunction<PrepressProgressNative>>.fromAddress(
+              importProgressAddress,
+            );
+      final progress = progressAddress == 0
+          ? null
+          : ffi.Pointer<ffi.NativeFunction<PrepressProgressNative>>.fromAddress(
+              progressAddress,
+            );
+      final jobSlot = ffi.Pointer<PrepressJobHandle>.fromAddress(jobSlotAddress);
+      project.importImage(path, progress: importProgress);
+      final plates = project.separate(
+        progress: progress,
+        outJobSlot: jobSlot,
+      );
+      _project = project;
+      return <Map<String, Object?>>[
+        for (final plate in plates) _plateToMap(plate),
+      ];
+    } on Object {
+      project.dispose();
+      rethrow;
+    }
+  }
+
+  Map<String, Object?> readProxy(int plateId) {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    final proxy = project.readPlateProxy(plateId);
+    return <String, Object?>{
+      'width': proxy.width,
+      'height': proxy.height,
+      'rgba': TransferableTypedData.fromList(<Uint8List>[proxy.rgbaBytes]),
+    };
+  }
+
+  Map<String, Object?> setOptions(int plateId, PlateSettings settings) {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    project.setPlateOptions(
+      plateId,
+      PrepressPlateOptions(
+        enabled: settings.enabled,
+        lpi: settings.lpi,
+        angleDeg: settings.angleDeg,
+        dotShape: settings.dotShape,
+      ),
+    );
+    return _plateToMap(project.plateInfo(plateId));
+  }
+
+  void dispose() {
+    _project?.dispose();
+    _project = null;
+    _engine?.dispose();
+    _engine = null;
+  }
+}
+
+Future<void> _plateWorkerMain(SendPort ready) async {
+  final commands = ReceivePort();
+  ready.send(commands.sendPort);
+  final session = _WorkerSession();
+
+  try {
+    await for (final message in commands) {
+      if (message is! Map) {
+        continue;
+      }
+      final id = message['id'];
+      final command = message['command'];
+      if (id is! int || command is! String) {
+        continue;
+      }
+
+      if (command == 'dispose') {
+        session.dispose();
+        commands.sendPort.send(<String, Object?>{'id': id, 'ok': true});
+        break;
+      }
+
+      try {
+        final Object data = switch (command) {
+          'separate' => session.separate(
+              message['path']! as String,
+              message['jobSlot']! as int,
+              message['importProgress']! as int,
+              message['progress']! as int,
+            ),
+          'proxy' => session.readProxy(message['plateId']! as int),
+          'setOptions' => session.setOptions(
+              message['plateId']! as int,
+              PlateSettings(
+                enabled: message['enabled']! as bool,
+                lpi: (message['lpi']! as num).toDouble(),
+                angleDeg: (message['angleDeg']! as num).toDouble(),
+                dotShape: message['dotShape']! as int,
+              ),
+            ),
+          _ => throw PlateFailure('Unknown plate command "$command".'),
+        };
+        commands.sendPort.send(<String, Object?>{
+          'id': id,
+          'ok': true,
+          'data': data,
+        });
+      } on Object catch (error) {
+        final cancelled = error is PrepressCoreException &&
+            error.status == PrepressStatus.cancelled;
+        commands.sendPort.send(<String, Object?>{
+          'id': id,
+          'ok': false,
+          'cancelled': cancelled,
+          'status':
+              error is PrepressCoreException ? error.status : PrepressStatus.internal,
+          'error': error.toString(),
+        });
+      }
+    }
+  } finally {
+    session.dispose();
+    commands.close();
+  }
+}
+
+/// Maps a PPStatus to the UI-facing failure code.
+PlateFailureCode _failureCode(Object? status) {
+  return switch (status) {
+    PrepressStatus.limitExceeded => PlateFailureCode.limitExceeded,
+    PrepressStatus.invalidArgument => PlateFailureCode.invalidArgument,
+    PrepressStatus.outOfMemory => PlateFailureCode.outOfMemory,
+    PrepressStatus.decodeFailed => PlateFailureCode.decodeFailed,
+    PrepressStatus.notImplemented => PlateFailureCode.notImplemented,
+    _ => PlateFailureCode.internal,
+  };
+}

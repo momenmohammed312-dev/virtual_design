@@ -69,6 +69,15 @@ class PrepressCoreLoadException implements Exception {
   }
 }
 
+/// Native progress callback signature (matches `PPProgressFn`).
+typedef PrepressProgressNative = PPProgressFnFunction;
+
+/// Pointer to a native progress callback.
+typedef PrepressProgressFn = PPProgressFn;
+
+/// Opaque job handle; the project owns the underlying job.
+typedef PrepressJobHandle = PPJobHandle;
+
 /// Byte offset of `PPPlateInfo.ink_name` (after struct_size, abi_version and
 /// plate_id). Guarded by `test/native/prepress_core_plate_test.dart`; update it
 /// together with the C header.
@@ -151,6 +160,23 @@ final class PrepressCore {
     }
 
     return PrepressCore._(bindings, resolved);
+  }
+
+  /// Cancels a job whose handle was published by a worker isolate.
+  ///
+  /// The handle is a raw native address, not a Dart object, so this can be
+  /// called from the main isolate while another isolate is blocked inside
+  /// `pp_project_separate`. It returns false when [jobAddress] is 0.
+  bool cancelJobAtAddress(int jobAddress) {
+    if (jobAddress == 0) {
+      return false;
+    }
+    final status =
+        _bindings.pp_job_cancel(ffi.Pointer<PPJob_T>.fromAddress(jobAddress));
+    if (status != PPStatus.PP_OK) {
+      throw _failure('pp_job_cancel', status.value);
+    }
+    return true;
   }
 
   /// ABI version reported by the loaded DLL.
@@ -441,7 +467,13 @@ final class PrepressProject {
   /// W2 runs synchronously on the calling isolate; cancellation is available
   /// through the native job handle for future asynchronous work packages.
   /// Returns the decoded source metadata.
-  PrepressImageInfo importImage(String pathUtf8) {
+  ///
+  /// [progress] is optional and follows the same threading rules as
+  /// [separate].
+  PrepressImageInfo importImage(
+    String pathUtf8, {
+    PrepressProgressFn? progress,
+  }) {
     _ensureAlive();
 
     final pathPointer = pathUtf8.toNativeUtf8();
@@ -450,7 +482,7 @@ final class PrepressProject {
       final status = _core._bindings.pp_project_import(
         _handle,
         pathPointer.cast<ffi.Char>(),
-        ffi.nullptr,
+        progress ?? ffi.nullptr,
         ffi.nullptr,
         outJob,
       );
@@ -511,24 +543,41 @@ final class PrepressProject {
   ///
   /// The old plates are replaced on success. [paramsJson] is reserved in ABI
   /// v2: only `''` or `'{}'` are accepted; anything else throws.
-  List<PrepressPlateInfo> separate({String paramsJson = '{}'}) {
+  ///
+  /// [progress] may be invoked from a native worker thread, so a
+  /// `NativeCallable.listener` is required when the caller needs UI updates.
+  /// [outJobSlot] lets another isolate cancel the job: native writes the job
+  /// handle into that slot as soon as work starts. The caller owns the slot and
+  /// must keep it alive for the whole call.
+  List<PrepressPlateInfo> separate({
+    String paramsJson = '{}',
+    PrepressProgressFn? progress,
+    ffi.Pointer<PrepressJobHandle>? outJobSlot,
+  }) {
     _ensureAlive();
 
     final params = paramsJson.toNativeUtf8();
-    final outJob = calloc<PPJobHandle>();
+    final ownSlot =
+        outJobSlot == null ? calloc<PrepressJobHandle>() : null;
+    final slot = outJobSlot ?? ownSlot!;
     try {
+      if (outJobSlot == null) {
+        slot.value = ffi.nullptr;
+      }
       final status = _core._bindings.pp_project_separate(
         _handle,
         params.cast<ffi.Char>(),
+        progress ?? ffi.nullptr,
         ffi.nullptr,
-        ffi.nullptr,
-        outJob,
+        slot,
       );
       if (status != PPStatus.PP_OK) {
         throw _core._failure('pp_project_separate', status.value);
       }
     } finally {
-      calloc.free(outJob);
+      if (ownSlot != null) {
+        calloc.free(ownSlot);
+      }
       malloc.free(params);
     }
     return plates;

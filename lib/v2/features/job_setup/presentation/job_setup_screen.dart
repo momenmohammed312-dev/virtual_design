@@ -8,6 +8,7 @@ import '../../../core/l10n_ext.dart';
 import '../../artwork/application/artwork_notifier.dart';
 import '../../artwork/application/artwork_repository.dart';
 import '../../artwork/presentation/artwork_panel.dart';
+import '../../plates/presentation/separation_screen.dart';
 import '../application/job_setup_notifier.dart';
 import 'widgets/job_setup_panel.dart';
 import 'widgets/step_rail.dart';
@@ -75,6 +76,27 @@ class _JobSetupScreenState extends ConsumerState<JobSetupScreen> {
     await ref.read(artworkProvider.notifier).importPath(path);
   }
 
+  Future<void> _startSeparation() async {
+    final l10n = context.l10n;
+    final artwork = ref.read(artworkProvider).value;
+    if (artwork == null) {
+      return;
+    }
+    final valid = _formKey.currentState?.validate() ?? false;
+    if (!valid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.validationJobName)),
+      );
+      return;
+    }
+
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => SeparationScreen(sourcePath: artwork.sourcePath),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -132,7 +154,10 @@ class _JobSetupScreenState extends ConsumerState<JobSetupScreen> {
                     ),
                     const SizedBox(width: 20),
                     Expanded(
-                      child: ArtworkPanel(onImport: _pickArtwork),
+                      child: ArtworkPanel(
+                        onImport: _pickArtwork,
+                        onStartSeparation: _startSeparation,
+                      ),
                     ),
                   ],
                 ),
@@ -153,7 +178,10 @@ class _JobSetupScreenState extends ConsumerState<JobSetupScreen> {
                   const SizedBox(height: 16),
                   SizedBox(
                     height: 560,
-                    child: ArtworkPanel(onImport: _pickArtwork),
+                    child: ArtworkPanel(
+                      onImport: _pickArtwork,
+                      onStartSeparation: _startSeparation,
+                    ),
                   ),
                 ],
               ),

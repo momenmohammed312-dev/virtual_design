@@ -2,7 +2,10 @@
 ///
 /// Dimensions stay in Western digits because shop templates and film headers
 /// use them; only the surrounding words are localized.
-String formatMm(double value) {
+String formatMm(double value) => formatDecimal(value);
+
+/// Formats a decimal without trailing zeros (LPI, angle, millimetres).
+String formatDecimal(double value) {
   if (value == value.roundToDouble()) {
     return value.toStringAsFixed(0);
   }
@@ -36,7 +39,10 @@ const Map<String, String> _digitMap = <String, String>{
 ///
 /// Arabic-Indic digits and the Arabic decimal separator are normalized to
 /// ASCII before parsing, so `٥٠٠` and `500` mean the same size.
-double? parseMm(String? value) {
+double? parseMm(String? value) => parseDecimal(value);
+
+/// Parses a decimal entry, normalizing Arabic-Indic digits and separators.
+double? parseDecimal(String? value) {
   if (value == null) {
     return null;
   }

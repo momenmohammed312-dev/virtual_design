@@ -1,6 +1,8 @@
+import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:virtual_design/core/native/prepress_core.dart';
@@ -116,6 +118,73 @@ void main() {
       // Black, red and green inks; the white quadrant is substrate.
       expect(plates.length, inInclusiveRange(1, 4));
       expect(plates.first.inkName, 'Spot 1');
+    });
+
+    test('reports native separation progress through the callback', () {
+      final project = newProject();
+      project.importImage(paletteFile.path);
+
+      final events = <({double progress, int stage})>[];
+      final callable = ffi.NativeCallable<PrepressProgressNative>.isolateLocal(
+        (
+          int jobId,
+          double progress,
+          int stage,
+          ffi.Pointer<ffi.Void> userData,
+        ) {
+          events.add((progress: progress, stage: stage));
+        },
+      );
+      addTearDown(callable.close);
+
+      project.separate(progress: callable.nativeFunction);
+
+      expect(events, isNotEmpty);
+      expect(events.first.progress, closeTo(0.05, 1e-6));
+      expect(events.last.progress, closeTo(1.0, 1e-6));
+      expect(events.map((event) => event.stage), contains(5));
+    });
+
+    test('cancels a running separation through the job slot', () {
+      final project = newProject();
+      project.importImage(paletteFile.path);
+
+      final slot = calloc<PrepressJobHandle>();
+      addTearDown(() => calloc.free(slot));
+      slot.value = ffi.nullptr;
+
+      final callable = ffi.NativeCallable<PrepressProgressNative>.isolateLocal(
+        (
+          int jobId,
+          double progress,
+          int stage,
+          ffi.Pointer<ffi.Void> userData,
+        ) {
+          if (progress < 0.05) {
+            return;
+          }
+          final job = slot.value;
+          if (job != ffi.nullptr) {
+            core.cancelJobAtAddress(job.address);
+          }
+        },
+      );
+      addTearDown(callable.close);
+
+      expect(
+        () => project.separate(
+          progress: callable.nativeFunction,
+          outJobSlot: slot,
+        ),
+        throwsA(
+          isA<PrepressCoreException>().having(
+            (error) => error.status,
+            'status',
+            PrepressStatus.cancelled,
+          ),
+        ),
+      );
+      expect(project.plateCount, 0);
     });
 
     test('rejects reserved separation params instead of ignoring them', () {

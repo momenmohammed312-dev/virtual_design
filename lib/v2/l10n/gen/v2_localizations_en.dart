@@ -266,4 +266,118 @@ class V2LocalizationsEn extends V2Localizations {
   String fileSummary(String name, String width, String height) {
     return '$name — $width × $height px';
   }
+
+  @override
+  String get startSeparation => 'Start separation';
+
+  @override
+  String get separationTitle => 'Color separation';
+
+  @override
+  String get separationRunning => 'Separating colors…';
+
+  @override
+  String get separationEmpty =>
+      'No separable colors were found in this artwork.';
+
+  @override
+  String get separationEmptyBody =>
+      'Try a design that contains non-white colors.';
+
+  @override
+  String get separationFailedTitle => 'Could not separate the colors';
+
+  @override
+  String get separationFailedBody =>
+      'Check the technical details, then try again.';
+
+  @override
+  String get separationLimitExceededTitle => 'Too many colors';
+
+  @override
+  String get separationLimitExceededBody =>
+      'The limit is 32 inks per design. Reduce the color count or simplify the artwork, then try again.';
+
+  @override
+  String get separationStagePreparing => 'Preparing the image…';
+
+  @override
+  String get separationStageLab => 'Analyzing colors in Lab…';
+
+  @override
+  String get separationStageCluster => 'Clustering color shades…';
+
+  @override
+  String get separationStagePlates => 'Building plates…';
+
+  @override
+  String get separationStageDone => 'Separation complete';
+
+  @override
+  String get cancelSeparation => 'Cancel separation';
+
+  @override
+  String get separationCancelling => 'Cancelling…';
+
+  @override
+  String get platesTitle => 'Plates';
+
+  @override
+  String plateCount(String count) {
+    return '$count plates';
+  }
+
+  @override
+  String plateCoverage(String percent) {
+    return 'Coverage $percent%';
+  }
+
+  @override
+  String get plateSettingsTitle => 'Plate settings';
+
+  @override
+  String get plateLpiLabel => 'Frequency (LPI)';
+
+  @override
+  String get plateLpiHint => '0 = unset, or 10–300';
+
+  @override
+  String get plateLpiShort => 'LPI';
+
+  @override
+  String get plateAngleLabel => 'Angle (degrees)';
+
+  @override
+  String get plateAngleHint => 'From 0 up to less than 360';
+
+  @override
+  String get plateAngleShort => 'Angle';
+
+  @override
+  String get plateCoverageLabel => 'Coverage';
+
+  @override
+  String get plateInkLabel => 'Ink';
+
+  @override
+  String get platePreviewTitle => 'Plate preview';
+
+  @override
+  String get platePreviewHint =>
+      'Approximate color preview — the final film is 1-bit on export.';
+
+  @override
+  String get plateEnabled => 'Enable plate';
+
+  @override
+  String get applyPlateSettings => 'Apply';
+
+  @override
+  String get invalidLpi => 'Enter 0 or a value between 10 and 300.';
+
+  @override
+  String get invalidAngle => 'Enter an angle from 0 up to less than 360.';
+
+  @override
+  String get dismiss => 'Dismiss';
 }

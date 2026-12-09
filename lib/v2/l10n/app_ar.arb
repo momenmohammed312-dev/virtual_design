@@ -118,5 +118,50 @@
       "width": { "type": "String" },
       "height": { "type": "String" }
     }
-  }
+  },
+  "startSeparation": "ابدأ الفصل",
+  "separationTitle": "فصل الألوان",
+  "separationRunning": "جارٍ فصل الألوان…",
+  "separationEmpty": "لم يُعثر على ألوان قابلة للفصل في هذا التصميم.",
+  "separationEmptyBody": "جرّب تصميمًا يحتوي على ألوان غير بيضاء.",
+  "separationFailedTitle": "تعذّر فصل الألوان",
+  "separationFailedBody": "راجع التفاصيل التقنية ثم أعد المحاولة.",
+  "separationLimitExceededTitle": "عدد الألوان يتجاوز الحد",
+  "separationLimitExceededBody": "الحد الأقصى 32 حبراً للتصميم الواحد. قلّل عدد الألوان أو بسّط التصميم ثم أعد المحاولة.",
+  "separationStagePreparing": "تجهيز الصورة…",
+  "separationStageLab": "تحليل الألوان في Lab…",
+  "separationStageCluster": "تجميع الدرجات اللونية…",
+  "separationStagePlates": "بناء الشبلونات…",
+  "separationStageDone": "اكتمل الفصل",
+  "cancelSeparation": "إلغاء الفصل",
+  "separationCancelling": "جارٍ الإلغاء…",
+  "platesTitle": "الشبلونات",
+  "plateCount": "{count} شبلونة",
+  "@plateCount": {
+    "placeholders": {
+      "count": { "type": "String" }
+    }
+  },
+  "plateCoverage": "التغطية {percent}%",
+  "@plateCoverage": {
+    "placeholders": {
+      "percent": { "type": "String" }
+    }
+  },
+  "plateSettingsTitle": "إعدادات الشبلونة",
+  "plateLpiLabel": "التردد (LPI)",
+  "plateLpiHint": "0 = غير محدد، أو 10–300",
+  "plateLpiShort": "LPI",
+  "plateAngleLabel": "الزاوية (درجة)",
+  "plateAngleHint": "من 0 إلى أقل من 360",
+  "plateAngleShort": "الزاوية",
+  "plateCoverageLabel": "التغطية",
+  "plateInkLabel": "الحبر",
+  "platePreviewTitle": "معاينة الشبلونة",
+  "platePreviewHint": "معاينة تقريبية بالألوان — الفيلم النهائي 1-bit عند التصدير.",
+  "plateEnabled": "تفعيل الشبلونة",
+  "applyPlateSettings": "تطبيق",
+  "invalidLpi": "أدخل 0 أو قيمة بين 10 و300.",
+  "invalidAngle": "أدخل زاوية من 0 إلى أقل من 360.",
+  "dismiss": "إغلاق"
 }
