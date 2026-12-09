@@ -1,7 +1,7 @@
 # PROGRESS — Virtual Design v2
 
 > **مصدر الحقيقة لحالة التنفيذ.** يُحدّث بعد كل مهمة أو مرحلة، وليس بعد "اكتمال المشروع".
-> آخر تحديث: **2026-12-09** · الفرع: `core/w8-pdf-export` · خط الأساس: `6f25f90` + W2 (`bead126`) + W3 (`cbc297e`) + W4 (`b6ec71b`) + W5 (`e72a70c`) + W7 (`ac8ed7d`) + W8 (`9de0995`) + W9a (`0d18608`، غير مدموج بعد) + W9b S1 (`2c61d94`/`1704897`) + S2 (`7498f4f`/`c97d4e0`) + S4 (`bd8c58b`) + S5 (`e025203`).
+> آخر تحديث: **2026-12-09** · الفرع: `core/w8-pdf-export` · خط الأساس: `6f25f90` + W2 (`bead126`) + W3 (`cbc297e`) + W4 (`b6ec71b`) + W5 (`e72a70c`) + W7 (`ac8ed7d`) + W8 (`9de0995`) + W9a (`0d18608`، غير مدموج بعد) + W9b S1 (`2c61d94`/`1704897`) + S2 (`7498f4f`/`c97d4e0`) + S4 (`bd8c58b`) + S5 (`e025203`) + W6 (`f89a9de`).
 
 ---
 
@@ -9,17 +9,17 @@
 
 | المحور | الحالة | الدليل / الملاحظة |
 |---|---|---|
-| **البلوبرينت v2** | ✅ مقروء ومُعتمد | `planning/blueprint_v2_ar.md` (456 سطر) |
+| **البلوبرينت v2** | ⚠️ غير موجود في شجرة العمل | `planning/blueprint_v2_ar.md` مذكور في `AGENTS.md`/README لكن المجلد غير موجود — الاعتماد المؤقت على `VD/PLAN-M1-screen-printing.md` وREADME. يلزم استعادته من المالك. |
 | **نظام تشغيل المشروع** | ✅ مُنشأ | `AGENTS.md` + `VD/` + هذا الملف + `CHANGELOG.md` |
 | **تنظيف Git** | ✅ تم | إزالة تتبع `venv/` (362) و`python/output_*` (13) و`.agents/skills` (4,468) |
 | **السكيلز** | ✅ مختارة ومثبتة | 24 سكيل عالمي مختار + 5 سكيلز محلية (بدون مكتبة ضخمة) |
 | **سقالة C++ / CMake** | ✅ W1 مكتمل | DLL + CLI + CTest — بلا اعتماديات خارجية |
 | **جسر Dart FFI** | ✅ W1 + W2 | Bindings ffigen 13 + libclang 18.1.3.2 — 11/11 FFI smoke tests |
-| **بوابات W1–W9b** | ✅ خضراء | `analyze` نظيف · 97 اختبار Flutter · 2 v1 مؤجلة · selftest 117/117 · CTest 342/342 · ألوان 54/54 · فصل 52/52 · أقنعة 84/84 · optimizer 25/25 · هندسة 83/83 · PDF 44/44 |
+| **بوابات W1–W9b + W6** | ✅ خضراء | `analyze` نظيف · 97 اختبار Flutter · 2 v1 مؤجلة · selftest 117/117 · وحدات النواة 394/394 · ألوان 54/54 · فصل 52/52 · أقنعة 84/84 · راستر 52/52 · optimizer 25/25 · هندسة 83/83 · PDF 44/44 |
 | **الاعتماديات الأصلية** | ✅ مثبتة | vcpkg `2026.10.16` · OpenCV 4.14.0 + lcms 2.19.1 + libharu 2.4.6 (static-md) |
 | **واجهة v1** | ✅ تعمل كما هي | GetX + Python bridge — لا تُمس أثناء التأسيس |
 | **واجهة v2 (Riverpod)** | ✅ W9a + W9b | هيكل RTL + قالب مطبعة + استيراد/معاينة + شاشة فصل كاملة (جدول شبلونات، خيارات، تقدّم/إلغاء، فيلم Positive/Negative، Screen Optimizer) · 52 اختبار v2 · بانتظار الدمج |
-| **ميزات M1** | 🟡 جارية | W1–W5 + W7 + W8 + W9a + W9b S1/S2/S4/S5 مكتملة؛ المتبقي W6 ثم بنود التصدير/Goldens/القياس (W10) |
+| **ميزات M1** | 🟡 جارية | W1–W9b + W6 مكتملة؛ المتبقي تصدير PDF الفعلي من المشروع، ثم Goldens والقياس (W10) |
 | **بوابة M1** | ⛔ لم تبدأ | 10 تصاميم + 3 مطابع |
 
 **الخلاصة الصادقة:** نحن في **نهاية التأسيس / بداية M1**، وليس في مرحلة "المنتج جاهز". لا توجد أي أرقام أداء حقيقية بعد.
@@ -31,7 +31,7 @@
 | المرحلة | الوصف | الحالة |
 |---|---|---|
 | **M0 — التأسيس** | تنظيف المستودع، نظام التشغيل، السكيلز، سقالة النواة والـ ABI | ✅ مكتمل (W1) |
-| **M1 — الشريحة الرأسية** | استيراد آمن، مصنّف C++، K-Means Lab، Proxy، Threshold / Ignore White / Fabric Knockout، فرشاة 256×256 + Undo/Redo، PDF 1-bit، UI RTL | 🟡 جارية (W1–W5 + W7–W9b مكتملة، المتبقي W6) |
+| **M1 — الشريحة الرأسية** | استيراد آمن، مصنّف C++، K-Means Lab، Proxy، Threshold / Ignore White / Fabric Knockout، فرشاة 256×256 + Undo/Redo، PDF 1-bit، UI RTL | 🟡 جارية (W1–W9b + W6 مكتملة، المتبقي التصدير الفعلي + W10) |
 | **M1 GATE** | 10 تصاميم مرجعية + 3 مطابع + قياس أداء على i5-6300U | ⛔ لم تبدأ |
 | **M2 — استبدال Photoshop** | Halftone + White Underbase + Choke/Trapping + Shop Presets + `.vdproj` | ⛔ لم تبدأ |
 | **M3 — التحرير الاحترافي** | Magic Wand / Lasso / Feathering + حفظ تعديلات إعادة الفصل | ⛔ لم تبدأ |
@@ -50,7 +50,7 @@
 | W3 | Color Management (ICC → Linear sRGB / Lab + ΔE₀₀) | ✅ مكتمل | lcms 2.19.1 · `ColorManager` + `IccProfile` + `DeltaE2000` · 54 فحص CTest (ΔE₀₀ مطابق لمرجع Sharma، sRGB/Lab/Linear، CMYK حقيقي) |
 | W4 | ArtworkClassifier + K-Means++ حتمي في Lab + Ignore White + Fabric Knockout | ✅ مكتمل | مصنّف حتمي (4 فئات) · K-Means++ ببذرة ثابتة · دمج ΔE₀₀ · استبعاد أبيض/شفاف/قماش · 52 فحص CTest |
 | W5 | PlateStore + DeltaMask 256×256 + Brush/Eraser + Undo/Redo | ✅ مكتمل | بلاطات متفرقة تُحرَّر عند العودة للأساس · فرشاة/ممحاة Capsule · Undo/Redo بفروق البلاطات · تحرير بنيوي (reset/insert/erase/restore) لدمج الشبلونات وفصلها · 84 فحص CTest |
-| W6 | Threshold / Adaptive / Despeckle / MorphOps | ⛔ | OpenCV `imgproc` |
+| W6 | Threshold / Adaptive / Despeckle / MorphOps | ✅ مكتمل (نواة) | OpenCV `imgproc` · عتبة ثابتة/Gaussian متكيفة مع `invert` · Despeckle بمكوّنات 8-connectivity وحذف ما دون `min_area_px` · Erode/Dilate/Open/Close بنوى Rect/Ellipse/Cross · حدود الصفحة: ink في Erode وempty في Dilate · 52/52 فحص CTest · بلا ABI/واجهة |
 | W7 | PrintGeometry (mm/DPI) + Registration Marks | ✅ مكتمل | تحويلات دقيقة mm↔px↔pt · A4/A3/A3+ · هامش طباعة · تمركز aspect-preserving · علامات `+`/دوائر Vector خارج منطقة التصميم · 83 فحص CTest |
 | W8 | IPdfWriter + LibHaruWriter + 1-bit + Preflight | ✅ مكتمل | libharu 2.4.6 · تعبئة MSB-first مع حشو الصفوف · PDF 1-bit DeviceGray وCCITT G4 · `BlackIs1` مفصول لكل شبلونة (Positive=الأسود حبر، Negative=معكوس) · علامات تسجيل Vector · ترويسة `Job | Plate # | Ink | LPI | Angle` · تحذير `DPI/LPI < 8` · مسارات عربية عبر الذاكرة · 44/44 فحص CTest · بلا تغيير في الـ ABI |
 | W9a | UI v2 RTL: الهيكل + قالب المطبعة + الاستيراد والمعاينة | ✅ مكتمل | Riverpod 3.3.2 · مقاسات A4/A3/A3+/SRA3 و25×35/35×50/50×70/60×90/70×100/100×140 + مخصص 100–2000 مم · قفل نسبة العرض/الارتفاع (Constrain Proportions) · l10n ARB ar/en · 33 اختبار v2 · بلا ABI |
@@ -93,6 +93,7 @@
 | R5 | لا توجد Golden Baselines من Python بعد | لا يمكن إثبات التطابق | إنشاء `test/golden/` ومقارنة تدريجية |
 | R6 | الأداء غير مقاس | لا ادعاءات | `prepress_bench` على الجهاز المرجعي فقط |
 | R7 | اختباران v1 مؤجلان في `setup_controller_test.dart` | تغطية v1 ناقصة مؤقتاً | يُستبدلان باختبارات v2 في W9؛ السبب موثّق في الملف |
+| R8 | `planning/blueprint_v2_ar.md` غير موجود في الشجرة | مرجع التصميم الرسمي مفقود | الاعتماد المؤقت على `VD/PLAN-M1-screen-printing.md` + README؛ استعادة الملف من المالك قبل أي قرار معماري جديد |
 
 ---
 
@@ -117,6 +118,7 @@
 | اختبارات الفصل | `prepress_separation_tests` | ✅ 52/52 PASS · `SEPARATION TESTS PASSED` (K-Means++ حتمي، استرجاع الألوان، Ignore White، Alpha، دمج ΔE₀₀، حد التغطية، Fabric Knockout، و4 فئات مصنّف) |
 | اختبارات الأقنعة | `prepress_mask_tests` | ✅ 84/84 PASS · `MASK TESTS PASSED` (قطبية Ink=255، بلاطات 256×256، فرشاة/ممحاة، تحرير البلاطات، Undo/Redo، التحرير البنيوي للدمج/الفصل، حدود الأمان) |
 | اختبارات Screen Optimizer | `prepress_optimizer_tests` | ✅ 25/25 PASS · `SCREEN OPTIMIZER TESTS PASSED` (الأنماط الثلاثة، ΔE₀₀، الاحتفاظ بالأعلى تغطية، التعادل، الشبلونات المعطلة، والتحقق من الخيارات) |
+| اختبارات الراستر | `prepress_raster_tests` | ✅ 52/52 PASS · `RASTER TESTS PASSED` (عتبة ثابتة/متكيفة وحتميتها، despeckle، Erode/Dilate/Open/Close، الحدود، in-place، والتحقق من الحدود والأخطاء) |
 | اختبارات الهندسة | `prepress_print_tests` | ✅ 83/83 PASS · `PRINT GEOMETRY TESTS PASSED` (تحويلات mm/px/pt، A4/A3/A3+، الهامش، التمركز، علامات التسجيل، وحدود الأمان) |
 | اختبارات PDF | `prepress_pdf_tests` | ✅ 44/44 PASS · `FILM PDF TESTS PASSED` (تعبئة 1-bit MSB-first وحشو الصفوف، رفض الأقنعة غير القانونية، Preflight، PDF 1-bit DeviceGray/CCITT مع `BlackIs1` لكل شبلونة، صفحات متعددة، تحقق بصري من القطبية، ومسار إخراج عربي) |
 | FFI smoke | `flutter test test/native/prepress_core_smoke_test.dart` | ✅ 11/11 passed (6 دورة حياة + 5 استيراد/Proxy/مسار عربي) |
@@ -141,7 +143,8 @@
 7. ✅ تنفيذ W7 (PrintGeometry + علامات التسجيل) — داخلياً مع CTest.
 8. ✅ تنفيذ W8 (`IPdfWriter` + `LibHaruWriter` + 1-bit + Preflight) — داخلياً مع CTest، بلا ABI.
 9. ✅ تنفيذ W9a (هيكل Riverpod + قالب المطبعة + الاستيراد والمعاينة + 10 مقاسات ومخصص + قفل نسبة العرض/الارتفاع) — 33 اختبار v2، بلا ABI.
-10. ✅ تنفيذ W9b S1/S2/S4/S5 (ABI الفصل + جسر Dart + شاشة الخطوة 2 + Screen Optimizer بدمج/فصل LIFO). التالي: W6 RasterOps، ثم احترام `enabled` في `export_pdf`، ثم Golden Baselines من Python Oracle لـ TC-01 وTC-10، ثم W10 القياس الفعلي على i5-6300U.
+10. ✅ تنفيذ W9b S1/S2/S4/S5 (ABI الفصل + جسر Dart + شاشة الخطوة 2 + Screen Optimizer بدمج/فصل LIFO).
+11. ✅ تنفيذ W6 RasterOps (Threshold ثابت/متكيف + Despeckle + MorphOps) — 52 فحص CTest. التالي: تنفيذ `pp_project_export_pdf` مع احترام `enabled`، ثم Golden Baselines من Python Oracle لـ TC-01 وTC-10، ثم W10 القياس الفعلي على i5-6300U.
 
 ---
 
@@ -165,3 +168,4 @@
 | 2026-12-08 | إكمال W9b/S2: جسر Dart للشبلونات في `lib/core/native/prepress_core.dart` — `PrepressInkKind`، `PrepressPlateInfo` (اسم/نوع/لون/تفعيل/LPI/زاوية/شكل نقطة/تغطية + `inkHex`)، `PrepressPlateOptions`، ودوال `separate`/`plateCount`/`plates`/`plateInfo`/`setPlateOptions`/`readPlateProxy`. استُخرج `_copyBuffer` من `readProxy` وأُعيد استخدامه للمعاينة. 10 اختبارات جديدة في `test/native/prepress_core_plate_test.dart` (BMP مولّد برمجياً): التعداد قبل/بعد الفصل، رفض `params_json` المحجوز، جولة الخيارات، رفض الحدود، ثبات القناع بعد قراءة المعاينة، سقف 1500 px على صورة 2000×4، وإبطال الشبلونات بعد إعادة الاستيراد. `analyze` نظيف و`flutter test test/native` **21/21**. بلا تغيير في الـ ABI. |
 | 2026-12-09 | إكمال W9b/S4: شاشة الخطوة 2 في `lib/v2/features/plates/` — `Plate`/`PlateSettings`/`PlateProgress`/`PlateCancelled`/`PlateFailureCode`، `PlateRepository`، `NativePlateRepository` بجلسة نواة داخل worker isolate واحد (metadata وproxy فقط عبر الحدود)، جدول شبلونات RTL مع تفعيل فوري ومحرر LPI/زاوية/شكل نقطة، تقدّم live عبر `NativeCallable.listener` وإلغاء تعاوني عبر `pp_job_cancel`، ومعاينة فيلم Positive/Negative. `PlateFailureCode.limitExceeded` يعرض رسالة ARB عند تجاوز 32 حبراً. 14 اختبار Dart/ودجت جديداً → `test/v2` **47/47**، و`test/native` **23/23**، وfull Flutter **89 + 2 مؤجلة**، analyze نظيف، selftest **99/99**، CTest **302/302**. بلا تغيير في الـ ABI. |
 | 2026-12-09 | إكمال W9b/S5: Screen Optimizer حتمي (`screen_optimizer.*`) بأنماط `nearest`/`target_count`/`close_pairs` وΔE₀₀ افتراضي 6.0، وABI additive (`PPPlateOptimizeOptions`، `PPPlateMergeSuggestion`، `optimize`/`suggestion_count`/`suggestion`/`merge`/`split`/`merge_history_count`)، و`PlateStore` تحرير بنيوي. الدمج OR والإعادة ترقيم، والفصل LIFO بعمق 4 يستعيد الأقنعة/البيانات/الترتيب بدقة. Dart: domain + worker commands + حالة suggestions/optimizerRan/splitPlateId + بطاقة `ScreenOptimizerCard` (حد ΔE₀₀، الاقتراح بالاسم وΔE والتغطية، دمج، فك آخر دمج). selftest **117/117**، CTest **342/342** (+25 optimizer، +15 mask)، `test/v2` **52/52**، `test/native` **26/26**، full Flutter **97 + 2 مؤجلة**، analyze نظيف. بلا bump للـ ABI. |
+| 2026-12-09 | إكمال W6 (نواة): `RasterOps` في `native/prepress_core/src/raster/` — عتبة ثابتة (`ink = gray <= value` مع `invert`) وGaussian متكيفة، `despeckle` بمكوّنات 8-connectivity (يحذف ما دون `min_area_px` ويعيد العدد)، وErode/Dilate/Open/Close بنوى Rect/Ellipse/Cross. حدود الصفحة: ink في Erode وempty في Dilate؛ كل النواتج `{0,255}`. تحقق صارم (أبعاد/spans/قناع ثنائي/خيارات) بحد 250M بكسل. **52/52** `prepress_raster_tests`، وإجمالي وحدات النواة **394/394**، وselftest **117/117**، وFlutter **97 + 2 مؤجلة**، analyze نظيف. `tool/build_native.ps1` يشغّل الآن optimizer + raster tests. بلا ABI وبلا واجهة. |

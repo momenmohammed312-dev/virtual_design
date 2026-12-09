@@ -22,8 +22,8 @@ Virtual Design is a desktop prepress workstation for silk-screen print shops. It
 | Plate store: 256×256 delta tiles, brush/eraser, undo/redo | ✅ native core | `native/.../mask` |
 | Exact mm ↔ px ↔ pt geometry and vector registration marks | ✅ native core | `native/.../print` |
 | 1-bit `DeviceGray` film PDF, CCITT G4, film polarity | ✅ native core + CLI | `native/.../pdf` |
-| Separation/plate-view screen | 🚧 W9b | `lib/v2` |
-| Threshold / despeckle / morphology | 🚧 W6 | `native/...` |
+| Separation/plate-view screen | ✅ v2 UI | `lib/v2` |
+| Threshold / despeckle / morphology | ✅ native core | `native/.../raster` |
 | Halftone, white underbase, trapping | ⛔ M2 | — |
 | Project persistence (`.vdproj`) | ⛔ M2 | — |
 | Measured performance on the reference machine | ⛔ W10 | — |
@@ -152,7 +152,7 @@ No performance number is claimed yet. All budgets remain estimates until `prepre
 | Stage | Scope |
 |---|---|
 | **W9b** | Separation options, progress/cancel, plate strip and film preview |
-| **W6** | Threshold, adaptive threshold, despeckle, morphological operations |
+| **W6** | Threshold, adaptive threshold, despeckle, morphological operations — ✅ native core; ABI/UI pending |
 | **W10 / M1 gate** | Golden comparisons against the Python oracle, 10 reference designs, 3 print shops, measured performance |
 | **M2** | Halftone, white underbase, choke/trapping, shop presets, `.vdproj` |
 | **M3** | Professional mask editing (magic wand, lasso, feathering) |

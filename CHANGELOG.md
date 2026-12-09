@@ -74,15 +74,19 @@
 - `lib/v2/features/plates/presentation/screen_optimizer_card.dart`: بطاقة Screen Optimizer — إدخال حد ΔE₀₀ مع تحقق، سطر اقتراح بالاسمين وΔE والتغطية بعد الدمج، زر دمج لكل اقتراح، وزر فكّ آخر دمج.
 - مفاتيح ARB جديدة (ar/en): عنوان/تلميح/حد/تشغيل/فراغ Screen Optimizer، سطر الاقتراح، الدمج، والفصل.
 - اختبارات S5: `screen_optimizer_tests` (25 CTest)، 15 اختبار جسر شبلونات إجمالاً (منها 3 S5)، 13 اختبار notifier، و6 اختبارات ودجت فصل/فيلم/optimizer.
+- `native/prepress_core/src/raster/raster_ops.*` + `prepress_raster`: عتبة ثابتة (`ink = gray <= value` مع `invert`) وGaussian متكيفة (`block_size` فردي 3..255، `c` منتهٍ)، `despeckle` بمكوّنات 8-connectivity يحذف ما دون `min_area_px` ويعيد عدد المحذوف، وErode/Dilate/Open/Close بنوى Rect/Ellipse/Cross وحتى 16 تكراراً. كل النواتج `{0,255}`، وحدود الصفحة ink في Erode وempty في Dilate.
+- `native/prepress_core/tests/raster_tests.cpp`: 52 فحص CTest للعتبات والحتمية وdespeckle والمورفولوجيا والحدود وin-place ورفض المدخلات غير الصالحة.
+- `tool/build_native.ps1`: قائمة اختبارات الوحدات تشمل الآن `prepress_optimizer_tests` و`prepress_raster_tests` (كان optimizer ناقصاً).
 
 ### Changed
+- `tool/build_native.ps1` يشغّل `prepress_optimizer_tests` و`prepress_raster_tests` ضمن بوابات البناء، بعد إضافتهما إلى CMake.
 - `PlatesNotifier.updateSettings` يمسح اقتراحات Screen Optimizer بعد أي تعديل إعدادات (أشد من النواة التي تمسحها عند تغيير التفعيل فقط)، وأي دمج/فصل جديد يعيد تحميل proxy الشبلونة المختارة ويمسح الطلبات القديمة.
 - `pp_project_plate_*` تُبطل اقتراحات optimize عند الاستيراد/الفصل/تغيير التفعيل/الدمج/الفصل، وتعيد `PP_ERR_INVALID_ARG` عند فصل شبلونة لا تملك آخر عملية دمج.
 - `PlateRepository.separate` أصبح يقبل `onProgress` ويُضيف `cancelSeparation()`؛ التنفيذ الأصلي يعزل النواة في worker isolate ويعيد تشغيل الجلسة عند الفشل، مع تنظيف slot المهمة والمؤقت عند `close()`.
 - `PrepressProject.separate` يمرّر `progress` و`outJobSlot` إلى الـ ABI، و`importImage` يقبل callback تقدّم اختياريًا؛ كلاهما متزامن على الـ isolate المستدعي.
 - `pubspec.yaml`: إضافة `flutter_riverpod: ^3.3.2` (MIT) للواجهة v2 فقط، وتفعيل `flutter.generate` لـ gen-l10n، وإزالة `hive_generator` لأن `analyzer <7` يتعارض مع Riverpod 3 → `test` → `analyzer ≥8`؛ adapters Hive المولّدة تبقى وv1 مجمّد.
 - قرار إدارة الحالة للواجهة v2: **Riverpod 3.x** بدلاً من GetX. كود v1 يظل كما هو حتى الترحيل.
-- `tool/build_native.ps1`: يكتشف `VCPKG_ROOT` أو `.tooling/vcpkg` ويمرّر toolchain وtriplet، ويعيد التهيئة إذا كان الـ Cache أقدم من vcpkg، ويشغّل اختبارات الوحدات (`prepress_color_tests` و`prepress_separation_tests` و`prepress_mask_tests` و`prepress_optimizer_tests` و`prepress_print_tests` و`prepress_pdf_tests`) بجانب الـ ABI selftest.
+- `tool/build_native.ps1`: يكتشف `VCPKG_ROOT` أو `.tooling/vcpkg` ويمرّر toolchain وtriplet، ويعيد التهيئة إذا كان الـ Cache أقدم من vcpkg، ويشغّل اختبارات الوحدات (`prepress_color_tests` و`prepress_separation_tests` و`prepress_optimizer_tests` و`prepress_mask_tests` و`prepress_raster_tests` و`prepress_print_tests` و`prepress_pdf_tests`) بجانب الـ ABI selftest.
 - `.gitignore`: استبعاد `native/prepress_core/vcpkg_installed/` (703 MB مخرجات بناء قابلة للتوليد).
 - `pp_buffer_release` أصبح نقطة تحرير حقيقية لمقابض البكسل المرجعية (shared ownership بلا نسخ للـ Proxy).
 - تنظيم السكيلز: من مكتبة عشوائية إلى **سكيلز عالمية مختارة + سكيلز محلية مبررة**.
@@ -115,11 +119,14 @@
 - `prepress_cli --selftest` → ✅ 117/117 PASS بعد Screen Optimizer والدمج/الفصل.
 - `prepress_optimizer_tests` → ✅ 25/25 PASS · الأنماط الثلاثة، ΔE₀₀، الاحتفاظ بالأعلى تغطية، التعادل، واستبعاد الشبلونات المعطلة.
 - `prepress_mask_tests` → ✅ 84/84 PASS · يشمل التحرير البنيوي للدمج/الفصل.
-- `ctest`/الاختبارات المباشرة → ✅ 342/342 (54 ألوان + 52 فصل + 84 أقنعة + 25 optimizer + 83 هندسة + 44 PDF).
+- `ctest`/الاختبارات المباشرة → ✅ 342/342 وقتها (54 ألوان + 52 فصل + 84 أقنعة + 25 optimizer + 83 هندسة + 44 PDF)، ثم 394/394 بعد W6.
 - `flutter test test/v2` → ✅ 52/52 · منها 4 notifier و1 ودجت جدد لـ Screen Optimizer.
 - `flutter test test/native` → ✅ 26/26 · منها 3 اختبارات S5 على DLL المبني.
 - `flutter test` → ✅ 97 passed · 2 skipped (v1 quarantine).
 - `flutter analyze` → ✅ No issues found بعد بطاقة Screen Optimizer.
+- `prepress_raster_tests` → ✅ 52/52 PASS · العتبة الثابتة/المتكيفة، حتمية التكيف، despeckle، المورفولوجيا، الحدود، in-place، ورفض الخيارات غير الصالحة.
+- وحدات النواة مجتمعة → ✅ 394/394 (54 ألوان + 52 فصل + 84 أقنعة + 52 راستر + 25 optimizer + 83 هندسة + 44 PDF).
+- `tool/build_native.ps1` → ✅ يشغّل selftest 117/117 ثم اختبارات الوحدات السبعة بلا فشل.
 
 ### Removed
 - إزالة تتبع Git لمجلد `.agents/skills` القديم (4,468 ملف / 1,445 سكيل / 57 MB).
