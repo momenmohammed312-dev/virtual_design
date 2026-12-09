@@ -52,8 +52,21 @@
 - `test/native/prepress_core_plate_test.dart`: 10 اختبارات جسر (BMP مولّد برمجياً) — التعداد قبل/بعد الفصل، رفض `params_json` المحجوز، جولة الخيارات، رفض الحدود، ثبات القناع بعد قراءة المعاينة، سقف 1500 px، وإبطال الشبلونات بعد إعادة الاستيراد.
 - `VD/research/RESEARCH-001-adobe-spot-separation.md`: بحث مقارنة سلوكية موثّق بـ 40 دليلاً (`E-01…E-40`) من `Print.aip` و`AIRes.dll` و`IllustratorUI.aip` و`Photoshop.exe` — جدول حبرات Illustrator ستة أعمدة (تفعيل/لون/اسم/تردد/زاوية/شكل نقطة)، سقف 27 Spot، نموذج `Adobe_separate`، وحدود الشاشة القديمة؛ مع جدول قرارات W9b وما لم يُثبت.
 - `VD/issues/FEAT-001-w9b-plate-abi-film-view.md`: خطة W9b بخمس خطوات (ABI additive → جسر Dart → فصل فعلي → واجهة الخطوة 2 → Screen Optimizer) و11 معيار قبول، بعد موافقة المالك على توسيع الـ ABI.
+- `lib/v2/features/plates/`: شاشة الخطوة 2 كاملة — `Plate`/`PlateSettings`/`PlateProxy`/`PlateProgress`/`PlateCancelled`/`PlateFailureCode` في الـ domain، و`PlateRepository` كمصدر وحيد للكتابة، و`NativePlateRepository` يشغّل جلسة النواة داخل worker isolate واحد طويل العمر (لا مقابض أصلية عبر الحدود؛ فقط metadata وproxy ≤1500 px).
+- جدول الشبلونات RTL: تفعيل/تعطيل فوري، اسم الحبر ولونه وتغطيته، ومحرر LPI/زاوية/شكل نقطة مع تحقق محلي يطابق حدود الـ ABI (`0` أو `10..300`، و`[0, 360)`) ورسالة خطأ ARB عند الرفض.
+- تقدّم/إلغاء الفصل: `NativeCallable.listener` لتقدّم النواة عبر الخيوط، و`pp_job_cancel` عبر عنوان مقبض المهمة، وتقسيم التقدّم (الاستيراد 10% والفصل 90%)، و`PlateCancelled` عند الإلغاء التعاوني.
+- معاينة الفيلم: `FilmScene`/`FilmPainter` بفصل View/Painter/Scene، عرض Positive/Negative، تبديل الشبلونات، وتكبير/ملاءمة مع الحفاظ على النسبة.
+- `lib/v2/main_v2.dart`: تجاوز `plateRepositoryProvider` بـ `NativePlateRepository`.
+- `ArtworkPanel.onStartSeparation` + الانتقال من إعداد المهمة إلى شاشة الفصل، و`formatDecimal`/`parseDecimal` في `lib/v2/core/format.dart`.
+- مفاتيح ARB جديدة (ar/en): مراحل الفصل، الإلغاء، حد 32 حبراً، وعناوين التفاصيل التقنية.
+- `lib/core/native/prepress_core.dart`: `PrepressProgressNative`/`PrepressProgressFn`/`PrepressJobHandle`، ومعاملات `progress`/`outJobSlot` في `separate`، و`progress` في `importImage`، و`PrepressCore.cancelJobAtAddress`.
+- `test/v2/plates_notifier_test.dart`: 9 اختبارات (الفصل والاختيار، التقدّم، الإلغاء، إعادة الاستخدام/force، الخيارات، الخطأ مع رمزه، ومسح الخطأ).
+- `test/v2/separation_screen_test.dart`: 5 اختبارات ودجت (RTL والجدول والمعاينة، تعطيل شبلونة، رفض LPI، رسالة حد 32 حبراً، والتقدّم/الإلغاء).
+- `test/native/prepress_core_plate_test.dart`: اختباران جديدان — تقدّم الفصل عبر callback، والإلغاء عبر job slot.
 
 ### Changed
+- `PlateRepository.separate` أصبح يقبل `onProgress` ويُضيف `cancelSeparation()`؛ التنفيذ الأصلي يعزل النواة في worker isolate ويعيد تشغيل الجلسة عند الفشل، مع تنظيف slot المهمة والمؤقت عند `close()`.
+- `PrepressProject.separate` يمرّر `progress` و`outJobSlot` إلى الـ ABI، و`importImage` يقبل callback تقدّم اختياريًا؛ كلاهما متزامن على الـ isolate المستدعي.
 - `pubspec.yaml`: إضافة `flutter_riverpod: ^3.3.2` (MIT) للواجهة v2 فقط، وتفعيل `flutter.generate` لـ gen-l10n، وإزالة `hive_generator` لأن `analyzer <7` يتعارض مع Riverpod 3 → `test` → `analyzer ≥8`؛ adapters Hive المولّدة تبقى وv1 مجمّد.
 - قرار إدارة الحالة للواجهة v2: **Riverpod 3.x** بدلاً من GetX. كود v1 يظل كما هو حتى الترحيل.
 - `tool/build_native.ps1`: يكتشف `VCPKG_ROOT` أو `.tooling/vcpkg` ويمرّر toolchain وtriplet، ويعيد التهيئة إذا كان الـ Cache أقدم من vcpkg، ويشغّل اختبارات الوحدات (`prepress_color_tests` و`prepress_separation_tests` و`prepress_mask_tests` و`prepress_print_tests` و`prepress_pdf_tests`) بجانب الـ ABI selftest.
@@ -75,7 +88,12 @@
 - `prepress_print_tests` → ✅ 83/83 PASS · A4 300 DPI = 2480×3508 px، تحويلات mm/px/pt دقيقة، وعلامات تسجيل خارج منطقة التصميم.
 - `prepress_pdf_tests` → ✅ 44/44 PASS · تعبئة 1-bit MSB-first وحشو الصفوف، PDF 1-bit DeviceGray/CCITT مع `BlackIs1` لكل شبلونة، وتحقّق بصري من قطبية Positive/Negative.
 - `ctest --test-dir native/prepress_core/build -C Release` → ✅ 6/6 tests passed.
-- `flutter test test/native/prepress_core_smoke_test.dart` → ✅ 11/11.
+- `flutter test` → ✅ 89 passed · 2 skipped (v1 quarantine) — منها 47 v2 و23 FFI.
+- `flutter test test/v2` → ✅ 47/47 (منها 14 اختبار جديد لشاشة الشبلونات).
+- `flutter test test/native` → ✅ 23/23 · تقدّم الفصل عبر callback والإلغاء عبر job slot يعملان فعلياً على DLL المبني.
+- `prepress_cli --selftest` → ✅ 99/99 PASS.
+- `tool/build_native.ps1` → ✅ CTest 302/302 (54 ألوان + 52 فصل + 69 أقنعة + 83 هندسة + 44 PDF) و`SELFTEST PASSED`.
+- `flutter analyze` → ✅ No issues found بعد شاشة الشبلونات والفيلم.
 - `dart run ffigen --config ffigen.yaml` → ✅ Bindings مولّدة بلا أخطاء بعد إضافة structs W2.
 - `flutter analyze` → ✅ No issues found بعد إضافة v2.
 - `flutter test` → ✅ 63 passed، 2 skipped (v1 quarantine) — منها 33 اختبار v2.

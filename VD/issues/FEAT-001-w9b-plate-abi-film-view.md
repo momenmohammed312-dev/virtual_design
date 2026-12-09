@@ -1,6 +1,6 @@
 # FEAT-001 — W9b: توسيع ABI للفصل والشبلونات + Film View
 
-> **الحالة:** triaged — الخطة جاهزة، والتنفيذ يبدأ بعد موافقة المالك على الخطوة الأولى.
+> **الحالة:** in-progress — S1/S2/S4 مكتملة، والتالي S5 (Screen Optimizer).
 > المرجع السلوكي: `VD/research/RESEARCH-001-adobe-spot-separation.md` (الأدلة `E-01…E-38`).
 
 ---
@@ -13,10 +13,10 @@
 | **العنوان** | W9b — تعداد الشبلونات وخياراتها + معاينة الفيلم + Screen Optimizer |
 | **النوع** | ميزة جديدة (توسيع ABI + واجهة) |
 | **الأولوية** | P1 |
-| **الحالة** | in-progress (S2 مكتمل) |
+| **الحالة** | in-progress (S4 مكتمل — التالي S5) |
 | **الطلب** | المالك — موافقة 2026-12-08 على توسيع ABI (additive) |
 | **التاريخ** | 2026-12-08 |
-| **الفرع** | `core/w9b-plate-abi` (من `core/w8-pdf-export`) |
+| **الفرع** | `core/w8-pdf-export` |
 | **المرحلة** | M1 |
 
 ---
@@ -73,9 +73,9 @@
 - [ ] AC3: `plate_set_options` بتفعيل/تعطيل و LPI/زاوية يغيّر `PPPlateInfo` فوراً، و`export_pdf` يحترم `enabled=false` (لا صفحة للشبلونة المعطّلة). — **جزئي:** التغيير الفوري مغطى في selftest وجسر Dart؛ احترام `enabled` في التصدير ينتظر تنفيذ `pp_project_export_pdf`.
 - [x] AC4: `plate_proxy` يعيد RGBA8 وأبعاده ≤ 1500 px ولا يغيّر الأقنعة الداخلية. — مغطى في selftest وجسر Dart: صورة 2000×4 تعطي معاينة 1500×3، وقراءة المعاينة مرتين تعطي نفس البايتات ونفس التغطية/اللون.
 - [ ] AC5: اختبار قطبية: أقنعة داخلية `Ink=255`، وفيلم PDF `Ink=0` — كلاهما مغطى.
-- [ ] AC6: `PP_ERR_LIMIT_EXCEEDED` عند تجاوز 32 حبراً، ورسالة ARB واضحة في الواجهة.
-- [ ] AC7: واجهة عربية RTL سليمة: الأرقام، النص المختلط، واسم الحبر اللاتيني داخل RTL.
-- [ ] AC8: لا Python/HTTP/`Process` في مسار المنتج.
+- [x] AC6: `PP_ERR_LIMIT_EXCEEDED` عند تجاوز 32 حبراً، ورسالة ARB واضحة في الواجهة. — مغطى في selftest/CTest، و`PlateFailureCode.limitExceeded` يصل من الـ worker ويعرض `separationLimitExceededTitle/Body` بالعربية (اختبار ودجت).
+- [x] AC7: واجهة عربية RTL سليمة: الأرقام، النص المختلط، واسم الحبر اللاتيني داخل RTL. — مغطى في `test/v2/separation_screen_test.dart`: اتجاه RTL، أسماء `Spot N` اللاتينية داخل جدول عربي، وتنسيق النسب.
+- [x] AC8: لا Python/HTTP/`Process` في مسار المنتج. — فحص `lib/v2/` بلا أي مطابقة.
 - [ ] AC9: Goldens مقابل Python Oracle لأقنعة الفصل (أو مبرر موثق لغيابه).
 - [ ] AC10: قياس فعلي لزمن الفصل على i5-6300U A3/4 ألوان/300 DPI، مسجّل في `PROGRESS.md`.
 - [ ] AC11: `ink_rgb` يعود بقيمة ثابتة لكل شبلونة عبر الاستدعاءات، ولا يؤثر في بايتات الفيلم (اختبار: تغييره في الواجهة لا يغيّر PDF). — **جزئي:** الثبات عبر الاستدعاءات مغطى في جسر Dart؛ أثر PDF ينتظر التصدير.
@@ -138,7 +138,7 @@ native\prepress_core\build\bin\Release\prepress_cli.exe --selftest
 | ما هو داخل الاتفاق الحالي؟ | W9b كاملة ضمن M1 |
 | ما يحتاج إضافة مدفوعة؟ | لا شيء |
 | تقدير الجهد/الجدول | 5 خطوات، كل خطوة جلسة مراجعة |
-| **موافقة المالك** | ☑ موافق على توسيع الـ ABI — 2026-12-08 · ☑ S1 مكتمل — 2026-12-08 · ☑ S2 مكتمل — 2026-12-08 |
+| **موافقة المالك** | ☑ موافق على توسيع الـ ABI — 2026-12-08 · ☑ S1 مكتمل — 2026-12-08 · ☑ S2 مكتمل — 2026-12-08 · ☑ S4 مكتمل — 2026-12-09 |
 
 ---
 
@@ -149,3 +149,4 @@ native\prepress_core\build\bin\Release\prepress_cli.exe --selftest
 | 2026-12-08 | وكيل | إنشاء الطلب من بحث RESEARCH-001 + PROGRESS W9b |
 | 2026-12-08 | وكيل | S1 مكتمل: ABI additive + فصل K-Means فعلي + تعداد/خيارات/معاينة شبلونة. selftest 99/99، CTest 302/302، analyze نظيف، Flutter 63. تعديل قاعدة الترتيب إلى L* تصاعدي لأن M1 لا يصنّف Process/CMYK. |
 | 2026-12-08 | وكيل | S2 مكتمل: جسر Dart (`PrepressPlateInfo`/`PrepressPlateOptions`/`separate`/`plateCount`/`plates`/`plateInfo`/`setPlateOptions`/`readPlateProxy`) + 10 اختبارات `test/native` (BMP مولّد برمجياً، سقف 1500 px، رفض المحجوز والحدود، ثبات القناع). `flutter test test/native` 21/21 وanalyze نظيف. **ملاحظة:** S3 (الفصل الفعلي) دُمج في S1 لأن دوال الـ ABI الجديدة تتطلب فصلًا حقيقيًا؛ التالي S4 واجهة الشبلونات والفيلم. |
+| 2026-12-09 | وكيل | S4 مكتمل: شاشة الخطوة 2 (جدول شبلونات RTL، تفعيل/LPI/زاوية/شكل نقطة، تقدّم live وإلغاء تعاوني، معاينة فيلم Positive/Negative بـ CustomPainter). جلسة النواة في worker isolate واحد، والـ main يملك job slot + `NativeCallable.listener`؛ لا ABI جديد. `PlateFailureCode` يربط `PP_ERR_LIMIT_EXCEEDED` برسالة ARB. `test/v2` 47/47 · `test/native` 23/23 · full Flutter 89 + 2 skipped · selftest 99/99 · CTest 302/302 · analyze نظيف. |
