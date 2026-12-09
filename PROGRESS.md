@@ -1,7 +1,7 @@
 # PROGRESS — Virtual Design v2
 
 > **مصدر الحقيقة لحالة التنفيذ.** يُحدّث بعد كل مهمة أو مرحلة، وليس بعد "اكتمال المشروع".
-> آخر تحديث: **2026-12-09** · الفرع: `core/w8-pdf-export` · خط الأساس: `6f25f90` + W2 (`bead126`) + W3 (`cbc297e`) + W4 (`b6ec71b`) + W5 (`e72a70c`) + W7 (`ac8ed7d`) + W8 (`9de0995`) + W9a (`0d18608`، غير مدموج بعد) + W9b S1 (`2c61d94`/`1704897`) + S2 (`7498f4f`/`c97d4e0`) + S4 (`bd8c58b`).
+> آخر تحديث: **2026-12-09** · الفرع: `core/w8-pdf-export` · خط الأساس: `6f25f90` + W2 (`bead126`) + W3 (`cbc297e`) + W4 (`b6ec71b`) + W5 (`e72a70c`) + W7 (`ac8ed7d`) + W8 (`9de0995`) + W9a (`0d18608`، غير مدموج بعد) + W9b S1 (`2c61d94`/`1704897`) + S2 (`7498f4f`/`c97d4e0`) + S4 (`bd8c58b`) + S5 (`e025203`).
 
 ---
 
@@ -15,11 +15,11 @@
 | **السكيلز** | ✅ مختارة ومثبتة | 24 سكيل عالمي مختار + 5 سكيلز محلية (بدون مكتبة ضخمة) |
 | **سقالة C++ / CMake** | ✅ W1 مكتمل | DLL + CLI + CTest — بلا اعتماديات خارجية |
 | **جسر Dart FFI** | ✅ W1 + W2 | Bindings ffigen 13 + libclang 18.1.3.2 — 11/11 FFI smoke tests |
-| **بوابات W1–W9a** | ✅ خضراء | `analyze` نظيف · 63 اختبار Flutter · 2 v1 مؤجلة · selftest 61/61 · CTest 6/6 · ألوان 54/54 · فصل 52/52 · أقنعة 69/69 · هندسة 83/83 · PDF 44/44 |
+| **بوابات W1–W9b** | ✅ خضراء | `analyze` نظيف · 97 اختبار Flutter · 2 v1 مؤجلة · selftest 117/117 · CTest 342/342 · ألوان 54/54 · فصل 52/52 · أقنعة 84/84 · optimizer 25/25 · هندسة 83/83 · PDF 44/44 |
 | **الاعتماديات الأصلية** | ✅ مثبتة | vcpkg `2026.10.16` · OpenCV 4.14.0 + lcms 2.19.1 + libharu 2.4.6 (static-md) |
 | **واجهة v1** | ✅ تعمل كما هي | GetX + Python bridge — لا تُمس أثناء التأسيس |
-| **واجهة v2 (Riverpod)** | ✅ W9a + W9b/S4 | هيكل RTL + قالب مطبعة + استيراد/معاينة + شاشة فصل كاملة (جدول شبلونات، خيارات، تقدّم/إلغاء، فيلم Positive/Negative) · 47 اختبار v2 · بانتظار الدمج |
-| **ميزات M1** | 🟡 جارية | W1–W5 + W7 + W8 + W9a + W9b S1/S2/S4 مكتملة؛ المتبقي W6 وW9b S5 ثم W10 |
+| **واجهة v2 (Riverpod)** | ✅ W9a + W9b | هيكل RTL + قالب مطبعة + استيراد/معاينة + شاشة فصل كاملة (جدول شبلونات، خيارات، تقدّم/إلغاء، فيلم Positive/Negative، Screen Optimizer) · 52 اختبار v2 · بانتظار الدمج |
+| **ميزات M1** | 🟡 جارية | W1–W5 + W7 + W8 + W9a + W9b S1/S2/S4/S5 مكتملة؛ المتبقي W6 ثم بنود التصدير/Goldens/القياس (W10) |
 | **بوابة M1** | ⛔ لم تبدأ | 10 تصاميم + 3 مطابع |
 
 **الخلاصة الصادقة:** نحن في **نهاية التأسيس / بداية M1**، وليس في مرحلة "المنتج جاهز". لا توجد أي أرقام أداء حقيقية بعد.
@@ -31,7 +31,7 @@
 | المرحلة | الوصف | الحالة |
 |---|---|---|
 | **M0 — التأسيس** | تنظيف المستودع، نظام التشغيل، السكيلز، سقالة النواة والـ ABI | ✅ مكتمل (W1) |
-| **M1 — الشريحة الرأسية** | استيراد آمن، مصنّف C++، K-Means Lab، Proxy، Threshold / Ignore White / Fabric Knockout، فرشاة 256×256 + Undo/Redo، PDF 1-bit، UI RTL | 🟡 جارية (W1–W8 مكتملة، W9 ثم W6) |
+| **M1 — الشريحة الرأسية** | استيراد آمن، مصنّف C++، K-Means Lab، Proxy، Threshold / Ignore White / Fabric Knockout، فرشاة 256×256 + Undo/Redo، PDF 1-bit، UI RTL | 🟡 جارية (W1–W5 + W7–W9b مكتملة، المتبقي W6) |
 | **M1 GATE** | 10 تصاميم مرجعية + 3 مطابع + قياس أداء على i5-6300U | ⛔ لم تبدأ |
 | **M2 — استبدال Photoshop** | Halftone + White Underbase + Choke/Trapping + Shop Presets + `.vdproj` | ⛔ لم تبدأ |
 | **M3 — التحرير الاحترافي** | Magic Wand / Lasso / Feathering + حفظ تعديلات إعادة الفصل | ⛔ لم تبدأ |
@@ -49,13 +49,13 @@
 | W2 | Image I/O آمن (Header-first + حدود + Straight Alpha + Proxy) | ✅ مكتمل | PNG/BMP مفكوكان فعلياً · رفض Header كبير لـ PNG/JPEG/TIFF/BMP · Proxy ≤1500 px · ABI getters · 61 فحص CLI + 5 FFI |
 | W3 | Color Management (ICC → Linear sRGB / Lab + ΔE₀₀) | ✅ مكتمل | lcms 2.19.1 · `ColorManager` + `IccProfile` + `DeltaE2000` · 54 فحص CTest (ΔE₀₀ مطابق لمرجع Sharma، sRGB/Lab/Linear، CMYK حقيقي) |
 | W4 | ArtworkClassifier + K-Means++ حتمي في Lab + Ignore White + Fabric Knockout | ✅ مكتمل | مصنّف حتمي (4 فئات) · K-Means++ ببذرة ثابتة · دمج ΔE₀₀ · استبعاد أبيض/شفاف/قماش · 52 فحص CTest |
-| W5 | PlateStore + DeltaMask 256×256 + Brush/Eraser + Undo/Redo | ✅ مكتمل | بلاطات متفرقة تُحرَّر عند العودة للأساس · فرشاة/ممحاة Capsule · Undo/Redo بفروق البلاطات · 69 فحص CTest |
+| W5 | PlateStore + DeltaMask 256×256 + Brush/Eraser + Undo/Redo | ✅ مكتمل | بلاطات متفرقة تُحرَّر عند العودة للأساس · فرشاة/ممحاة Capsule · Undo/Redo بفروق البلاطات · تحرير بنيوي (reset/insert/erase/restore) لدمج الشبلونات وفصلها · 84 فحص CTest |
 | W6 | Threshold / Adaptive / Despeckle / MorphOps | ⛔ | OpenCV `imgproc` |
 | W7 | PrintGeometry (mm/DPI) + Registration Marks | ✅ مكتمل | تحويلات دقيقة mm↔px↔pt · A4/A3/A3+ · هامش طباعة · تمركز aspect-preserving · علامات `+`/دوائر Vector خارج منطقة التصميم · 83 فحص CTest |
 | W8 | IPdfWriter + LibHaruWriter + 1-bit + Preflight | ✅ مكتمل | libharu 2.4.6 · تعبئة MSB-first مع حشو الصفوف · PDF 1-bit DeviceGray وCCITT G4 · `BlackIs1` مفصول لكل شبلونة (Positive=الأسود حبر، Negative=معكوس) · علامات تسجيل Vector · ترويسة `Job | Plate # | Ink | LPI | Angle` · تحذير `DPI/LPI < 8` · مسارات عربية عبر الذاكرة · 44/44 فحص CTest · بلا تغيير في الـ ABI |
 | W9a | UI v2 RTL: الهيكل + قالب المطبعة + الاستيراد والمعاينة | ✅ مكتمل | Riverpod 3.3.2 · مقاسات A4/A3/A3+/SRA3 و25×35/35×50/50×70/60×90/70×100/100×140 + مخصص 100–2000 مم · قفل نسبة العرض/الارتفاع (Constrain Proportions) · l10n ARB ar/en · 33 اختبار v2 · بلا ABI |
-| W9b | Film View + Film Positive + Layers + Screen Optimizer | 🟡 جارٍ — S4 مكتمل | موافقة ABI 2026-12-08 · S1: هيدر additive + فصل K-Means فعلي + تعداد/خيارات/معاينة شبلونة + selftest 99/99 · S2: جسر Dart + 10 اختبارات native · S4: شاشة الخطوة 2 (جدول/خيارات/تقدّم/إلغاء/فيلم) + 14 اختبار Dart/ودجت + 2 native (تقدّم/إلغاء) · التالي: S5 Screen Optimizer |
-| W10 | prepress_bench + Golden Tests + قياس i5-6300U | ⛔ | بعد W2–W8 |
+| W9b | Film View + Film Positive + Layers + Screen Optimizer | 🟡 جارٍ — S1/S2/S4/S5 مكتملة | موافقة ABI 2026-12-08 · S1: هيدر additive + فصل K-Means فعلي + تعداد/خيارات/معاينة شبلونة · S2: جسر Dart + 10 اختبارات native · S4: شاشة الخطوة 2 (جدول/خيارات/تقدّم/إلغاء/فيلم) + 14 اختبار Dart/ودجت + 2 native · S5: Screen Optimizer (ΔE₀₀، دمج/فصل LIFO) + 5 اختبارات Dart + 3 native + 25 CTest · المتبقي: احترام `enabled` في `export_pdf`، Goldens، والقياس |
+| W10 | prepress_bench + Golden Tests + قياس i5-6300U | ⛔ | بعد W2–W9b |
 
 ---
 
@@ -75,6 +75,8 @@
 | توسيع ABI للفصل وقراءة الشبلونات | ✅ موافقة المالك 2026-12-08 | W9b: إضافة `additive` بلا bump — دوال فصل، تعداد شبلونات، ومعاينة قناع |
 | جلسة الشبلونات داخل worker isolate طويل العمر | ✅ منفّذ في W9b/S4 | النواة والمقابض والأقنعة تبقى في isolate واحد؛ يعبر فقط metadata وproxy ≤1500 px — لا مقابض FFI عبر الحدود |
 | تمرير عنوان `PPJobHandle` إلى worker isolate للإلغاء | ✅ منفّذ في W9b/S4 | الـ slot يملكه الـ main isolate ويُقرأ عنوانه فقط؛ النواة تقلب atomic flag ولا تلمس ذاكرة Dart |
+| Screen Optimizer حتمي + ABI additive للدمج/الفصل | ✅ منفّذ في W9b/S5 | `PPPlateOptimizeOptions`/`PPPlateMergeSuggestion` ودوال optimize/suggestion/merge/split؛ بلا bump للـ ABI. القرار: `close_pairs` افتراضياً وΔE₀₀ = 6.0، والاحتفاظ بالأعلى تغطية |
+| فصل الدمج LIFO بعمق 4 | ✅ منفّذ في W9b/S5 | يحفظ أقنعة ما قبل الدمج للاستعادة الدقيقة، ويحدّ الذاكرة على A3/300 DPI. الواجهة تعرض فكّ آخر دمج فقط |
 
 > أي قرار منها يصبح ملزماً بعد تسجيله في `CHANGELOG.md` أو ADR.
 
@@ -110,20 +112,21 @@
 | البوابة | الأمر | النتيجة الفعلية |
 |---|---|---|
 | بناء النواة | `tool/build_native.ps1` | ✅ CMake + MSVC 19.44 + vcpkg `x64-windows-static-md` · `prepress_core.dll` (3.0 MB، اعتماد CRT فقط) |
-| ABI selftest | `prepress_cli --selftest` | ✅ 99/99 PASS · `SELFTEST PASSED` (استيراد PNG وBMP، progress/cancel، قراءة الـ Proxy، رفض Header كبير للصيغ الأربع، فصل K-Means فعلي، تعداد/خيارات/معاينة شبلونات، وإعادة الاستيراد تُبطل الشبلونات) |
+| ABI selftest | `prepress_cli --selftest` | ✅ 117/117 PASS · `SELFTEST PASSED` (استيراد PNG وBMP، progress/cancel، قراءة الـ Proxy، رفض Header كبير للصيغ الأربع، فصل K-Means فعلي، تعداد/خيارات/معاينة شبلونات، Screen Optimizer، دمج/فصل الشبلونات، وإعادة الاستيراد تُبطل الشبلونات) |
 | اختبارات الألوان | `prepress_color_tests` | ✅ 54/54 PASS · `COLOUR TESTS PASSED` (ΔE₀₀ مطابق لـ Sharma 2005، sRGB→Lab، 16-bit، Linear sRGB، CMYK عبر RSWOP.icm، رفض المدخلات غير الصالحة) |
 | اختبارات الفصل | `prepress_separation_tests` | ✅ 52/52 PASS · `SEPARATION TESTS PASSED` (K-Means++ حتمي، استرجاع الألوان، Ignore White، Alpha، دمج ΔE₀₀، حد التغطية، Fabric Knockout، و4 فئات مصنّف) |
-| اختبارات الأقنعة | `prepress_mask_tests` | ✅ 69/69 PASS · `MASK TESTS PASSED` (قطبية Ink=255، بلاطات 256×256، فرشاة/ممحاة، تحرير البلاطات، Undo/Redo، حدود الأمان) |
+| اختبارات الأقنعة | `prepress_mask_tests` | ✅ 84/84 PASS · `MASK TESTS PASSED` (قطبية Ink=255، بلاطات 256×256، فرشاة/ممحاة، تحرير البلاطات، Undo/Redo، التحرير البنيوي للدمج/الفصل، حدود الأمان) |
+| اختبارات Screen Optimizer | `prepress_optimizer_tests` | ✅ 25/25 PASS · `SCREEN OPTIMIZER TESTS PASSED` (الأنماط الثلاثة، ΔE₀₀، الاحتفاظ بالأعلى تغطية، التعادل، الشبلونات المعطلة، والتحقق من الخيارات) |
 | اختبارات الهندسة | `prepress_print_tests` | ✅ 83/83 PASS · `PRINT GEOMETRY TESTS PASSED` (تحويلات mm/px/pt، A4/A3/A3+، الهامش، التمركز، علامات التسجيل، وحدود الأمان) |
 | اختبارات PDF | `prepress_pdf_tests` | ✅ 44/44 PASS · `FILM PDF TESTS PASSED` (تعبئة 1-bit MSB-first وحشو الصفوف، رفض الأقنعة غير القانونية، Preflight، PDF 1-bit DeviceGray/CCITT مع `BlackIs1` لكل شبلونة، صفحات متعددة، تحقق بصري من القطبية، ومسار إخراج عربي) |
 | FFI smoke | `flutter test test/native/prepress_core_smoke_test.dart` | ✅ 11/11 passed (6 دورة حياة + 5 استيراد/Proxy/مسار عربي) |
 | توليد الربط | `dart run ffigen --config ffigen.yaml` | ✅ Bindings مولّدة من الهيدر (ffigen 13 + libclang 18.1.3.2) |
-| اختبارات UI v2 | `flutter test test/v2` | ✅ 47/47 (5 تنسيق/أرقام + 20 هندسة job_setup + 8 ودجت job_setup + 9 notifier شبلونات + 5 ودجت فصل/فيلم) |
-| اختبارات FFI | `flutter test test/native` | ✅ 23/23 (11 smoke + 12 جسر شبلونات: تعداد/خيارات/معاينة/تقدّم/إلغاء) |
+| اختبارات UI v2 | `flutter test test/v2` | ✅ 52/52 (5 تنسيق/أرقام + 20 هندسة job_setup + 8 ودجت job_setup + 13 notifier شبلونات + 6 ودجت فصل/فيلم/optimizer) |
+| اختبارات FFI | `flutter test test/native` | ✅ 26/26 (11 smoke + 15 جسر شبلونات: تعداد/خيارات/معاينة/تقدّم/إلغاء/optimizer/دمج/فصل) |
 | بناء تطبيق v2 | `flutter build windows -t lib/v2/main_v2.dart` | ✅ `build\windows\x64\runner\Release\virtual_design.exe` (191.0s) |
 | فحص بصري v2 | تشغيل الـ exe | ✅ نافذة عربية RTL + استيراد صورة فعلية 1536×1024 (4 قنوات، 8-بت، Alpha) وعرض المعاينة والبيانات |
 | التحليل | `flutter analyze` | ✅ `No issues found!` |
-| الاختبارات | `flutter test` | ✅ 89 passed · 2 skipped (v1 quarantine) |
+| الاختبارات | `flutter test` | ✅ 97 passed · 2 skipped (v1 quarantine) |
 
 ---
 
@@ -138,7 +141,7 @@
 7. ✅ تنفيذ W7 (PrintGeometry + علامات التسجيل) — داخلياً مع CTest.
 8. ✅ تنفيذ W8 (`IPdfWriter` + `LibHaruWriter` + 1-bit + Preflight) — داخلياً مع CTest، بلا ABI.
 9. ✅ تنفيذ W9a (هيكل Riverpod + قالب المطبعة + الاستيراد والمعاينة + 10 مقاسات ومخصص + قفل نسبة العرض/الارتفاع) — 33 اختبار v2، بلا ABI.
-10. ✅ تنفيذ W9b S1/S2/S4 (ABI الفصل + جسر Dart + شاشة الخطوة 2: جدول/خيارات/تقدّم/إلغاء/فيلم). التالي: W9b S5 (Screen Optimizer)، ثم W6 RasterOps، ثم Golden Baselines من Python Oracle لـ TC-01 وTC-10، ثم W10 القياس الفعلي على i5-6300U.
+10. ✅ تنفيذ W9b S1/S2/S4/S5 (ABI الفصل + جسر Dart + شاشة الخطوة 2 + Screen Optimizer بدمج/فصل LIFO). التالي: W6 RasterOps، ثم احترام `enabled` في `export_pdf`، ثم Golden Baselines من Python Oracle لـ TC-01 وTC-10، ثم W10 القياس الفعلي على i5-6300U.
 
 ---
 
@@ -161,3 +164,4 @@
 | 2026-12-08 | إكمال W9b/S1: توسيع ABI v2 **additive** (`PP_MAX_PLATES=32`، `PPPlateInfo`، `PPPlateOptions`، `pp_project_plate_count/info/set_options/proxy`) وتنفيذ `pp_project_separate` فعليًا (K-Means حتمي في Lab → أقنعة Ink=255 كاملة الدقة في `PlateStore` → تسمية `Spot N` من الأغمق للأفتح وتغطية permille). `ColorManager::lab_to_srgb8` للون العرض، ومعاينة RGBA8 بمتوسط مساحي وسقف 1500 px. `params_json` محجوز في v2. selftest 61→**99/99**، واختبارات CTest الخمسة **302/302**، analyze نظيف، Flutter 63 (2 مؤجلة). تحديث الربط المولّد بـ ffigen. لا bump للـ ABI. |
 | 2026-12-08 | إكمال W9b/S2: جسر Dart للشبلونات في `lib/core/native/prepress_core.dart` — `PrepressInkKind`، `PrepressPlateInfo` (اسم/نوع/لون/تفعيل/LPI/زاوية/شكل نقطة/تغطية + `inkHex`)، `PrepressPlateOptions`، ودوال `separate`/`plateCount`/`plates`/`plateInfo`/`setPlateOptions`/`readPlateProxy`. استُخرج `_copyBuffer` من `readProxy` وأُعيد استخدامه للمعاينة. 10 اختبارات جديدة في `test/native/prepress_core_plate_test.dart` (BMP مولّد برمجياً): التعداد قبل/بعد الفصل، رفض `params_json` المحجوز، جولة الخيارات، رفض الحدود، ثبات القناع بعد قراءة المعاينة، سقف 1500 px على صورة 2000×4، وإبطال الشبلونات بعد إعادة الاستيراد. `analyze` نظيف و`flutter test test/native` **21/21**. بلا تغيير في الـ ABI. |
 | 2026-12-09 | إكمال W9b/S4: شاشة الخطوة 2 في `lib/v2/features/plates/` — `Plate`/`PlateSettings`/`PlateProgress`/`PlateCancelled`/`PlateFailureCode`، `PlateRepository`، `NativePlateRepository` بجلسة نواة داخل worker isolate واحد (metadata وproxy فقط عبر الحدود)، جدول شبلونات RTL مع تفعيل فوري ومحرر LPI/زاوية/شكل نقطة، تقدّم live عبر `NativeCallable.listener` وإلغاء تعاوني عبر `pp_job_cancel`، ومعاينة فيلم Positive/Negative. `PlateFailureCode.limitExceeded` يعرض رسالة ARB عند تجاوز 32 حبراً. 14 اختبار Dart/ودجت جديداً → `test/v2` **47/47**، و`test/native` **23/23**، وfull Flutter **89 + 2 مؤجلة**، analyze نظيف، selftest **99/99**، CTest **302/302**. بلا تغيير في الـ ABI. |
+| 2026-12-09 | إكمال W9b/S5: Screen Optimizer حتمي (`screen_optimizer.*`) بأنماط `nearest`/`target_count`/`close_pairs` وΔE₀₀ افتراضي 6.0، وABI additive (`PPPlateOptimizeOptions`، `PPPlateMergeSuggestion`، `optimize`/`suggestion_count`/`suggestion`/`merge`/`split`/`merge_history_count`)، و`PlateStore` تحرير بنيوي. الدمج OR والإعادة ترقيم، والفصل LIFO بعمق 4 يستعيد الأقنعة/البيانات/الترتيب بدقة. Dart: domain + worker commands + حالة suggestions/optimizerRan/splitPlateId + بطاقة `ScreenOptimizerCard` (حد ΔE₀₀، الاقتراح بالاسم وΔE والتغطية، دمج، فك آخر دمج). selftest **117/117**، CTest **342/342** (+25 optimizer، +15 mask)، `test/v2` **52/52**، `test/native` **26/26**، full Flutter **97 + 2 مؤجلة**، analyze نظيف. بلا bump للـ ABI. |
