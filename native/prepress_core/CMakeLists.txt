@@ -151,6 +151,32 @@ endif()
 target_link_libraries(prepress_core PRIVATE prepress_mask)
 
 # ---------------------------------------------------------------------------
+# Raster operations module (W6)
+#
+# Deterministic thresholding, connected-component despeckle, and morphology on
+# canonical Ink=255 masks. OpenCV imgproc only; no new dependency and no ABI.
+# ---------------------------------------------------------------------------
+add_library(prepress_raster STATIC
+    src/raster/raster_ops.cpp
+)
+target_include_directories(prepress_raster
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+target_link_libraries(prepress_raster PRIVATE opencv_core opencv_imgproc)
+if(MSVC)
+    target_compile_options(prepress_raster PRIVATE
+        /W4 /permissive- /EHsc /utf-8
+    )
+else()
+    target_compile_options(prepress_raster PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+endif()
+
+target_link_libraries(prepress_core PRIVATE prepress_raster)
+
+# ---------------------------------------------------------------------------
 # Print geometry module (W7)
 #
 # Exact mm/px/pt conversions, film presets, printable margins and vector
@@ -302,6 +328,23 @@ if(BUILD_TESTING)
         )
     endif()
     add_test(NAME prepress_mask_tests COMMAND prepress_mask_tests)
+
+    add_executable(prepress_raster_tests tests/raster_tests.cpp)
+    target_include_directories(prepress_raster_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    )
+    target_link_libraries(prepress_raster_tests PRIVATE prepress_raster)
+    if(MSVC)
+        target_compile_options(prepress_raster_tests PRIVATE
+            /W4 /permissive- /EHsc /utf-8
+        )
+    else()
+        target_compile_options(prepress_raster_tests PRIVATE
+            -Wall -Wextra -Wpedantic
+        )
+    endif()
+    add_test(NAME prepress_raster_tests COMMAND prepress_raster_tests)
 
     add_executable(prepress_print_tests tests/print_geometry_tests.cpp)
     target_include_directories(prepress_print_tests PRIVATE
