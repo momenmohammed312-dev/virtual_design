@@ -82,6 +82,13 @@
 - `job_id` في ترويسة الفيلم: من المواصفات، وإلا مشتق من Stem ملف المصدر المستورد (RESEARCH-002 D-08).
 - `prepress_cli --selftest`: 16 فحص تصدير جديداً (117 ← **133/133**) — كتابة افتراضية، صفحات بعدد المفعّلة، `BlackIs1` للقطبيتين، رفض spec مشوّه/`dpi` خارج النطاق/مسار فارغ، `actual_size`، ورفض التصدير بعد إبطال الشبلونات بإعادة الاستيراد. العيّنة تُترك في `%TEMP%\vd_selftest_film.pdf` للفحص.
 - `VD/research/RESEARCH-002-illustrator-film-pdf.md`: مقارنة سلوكية/بنيوية مع Illustrator 2020 (`Print.aip`/`PDFFormatUI.aip`: ‏Positive/Negative، ‏Emulsion، ‏Marks، ضغط Mono ‏CCITT/ZIP) ومع ملفي فيلم مرجعيين (ZeroGirl CCITT G4، ZeroCtrl Flate) — 8 قرارات (D-01..D-08) وبروتوكول جودة ملزم لكل مرحلة قادمة (قرار مالك 2026-12-10): بحث مقارنة قبل الكود + اختبارات مقارنة بعد الكود بهدف تطابق قابل للقياس 100% حيث وُجد مرجع، وتفوّق مرقّم أينما أمكن.
+- `lib/core/native/prepress_core.dart`: ‏`PrepressExportSpec` + ‏`PrepressFilmPolarity`/`PrepressMarkStyle`/`PrepressPlacement` + ‏`PrepressProject.exportPdf` (ترميز JSON من النوع، تقدّم `NativeCallable`، مقبض مهمة للإلغاء من isolate آخر) — بلا إعادة توليد ffigen لأن الـ bindings تحوي الدالة منذ W1.
+- `lib/v2/features/export/`: ‏`ExportRequest`/`ExportPlacement`/`ExportMarkStyle`/`ExportProgress`/`ExportCancelled`/`ExportFailure` في الـ domain؛ ‏`FilmExportRepository` و`ExportPathPicker` في الـ application؛ ‏`ExportNotifier` يبني الطلب من `JobSetup` (مصدر حقيقة واحد) مع Overrides للقطبية/العلامات؛ ‏`FilePickerExportPathPicker` (حوار حفظ PDF باسم مقترح)؛ ‏`ExportScreen` (خطوة 3 في شريط الخطوات) + ‏`FilmPagePreview` بفصل Scene/Painter.
+- `NativePlateRepository` ينفّذ `FilmExportRepository` على جلسة الـ worker نفسها: التصدير يستخدم الشبلونات المفصولة فعلاً بلا إعادة استيراد/فصل، وأخطاء الـ worker تُرسم إلى `ExportFailureCode`، والإلغاء يتشارك Job Slot الفصل (الواجهة لا تشغّلهما معاً).
+- تنقّل وتوصيل: زر «التالي: تصدير الفيلم» في شاشة الفصل يفتح `ExportScreen`؛ و`main_v2` يمرّر مثيل المستودع نفسه إلى `plateRepositoryProvider` و`exportFilmRepositoryProvider`.
+- مفاتيح ARB جديدة (ar/en): 34 مفتاح تصدير (منها `exportPagesCount` بعنصر نائب `int`) مع إعادة توليد `lib/v2/l10n/gen`.
+- اختبارات جديدة: `test/native/prepress_core_export_test.dart` (8 — ملف فيلم حقيقي موجب/سالب، `actual_size`، رفض الحدود وتعطيل الكل، تقدّم) و`test/v2/export_notifier_test.dart` (9).
+- `VD/research/RESEARCH-003-export-screen-ux.md`: مقارنة شاشة التصدير مع Illustrator (`PDFFormatUI.aip` — Marks مستقلة بـ Offset/Weight) وPhotoshop 2021 (وضع Separations ومعاينة الطباعة وشاشات الهاف تون) — 6 قرارات (D-01..D-06) و5 اقتراحات (S-1..S-5) بحالات تنفيذ صريحة.
 
 ### Changed
 - `tool/build_native.ps1` يشغّل `prepress_optimizer_tests` و`prepress_raster_tests` ضمن بوابات البناء، بعد إضافتهما إلى CMake.
@@ -136,6 +143,8 @@
 - `tool/build_native.ps1` → ✅ بناء نظيف بلا تحذيرات جديدة + سبع وحدات CTest ناجحة (COLOR/SEPARATION/OPTIMIZER/MASK/RASTER/PRINT/PDF — إجمالي 394 دون تغيير).
 - `flutter analyze` → ✅ No issues found + `flutter test test/native` → ✅ **26/26** على الـ DLL المحدّث بعد التصدير.
 - فحص بنيوي لعيّنة الفيلم المولّدة (`pypdf`): صفحة واحدة، MediaBox ‏A4 ‏210×297mm بالضبط، ‏`DeviceGray` ‏1-bit ‏`CCITTFaxDecode K=-1 BlackIs1=false`، علامات Vector وترويسة `Job vd_selftest_4x4 | Plate 1/1 | Ink Spot 1` — مطابق لبنية مرجع ZeroGirl عدا الفوارق المقصودة الموثّقة في RESEARCH-002 §3.6.
+- `flutter analyze` → ✅ No issues found بعد واجهة التصدير + `flutter test` → ✅ **114 passed · 2 skipped** (‏v2 **61/61** منها 9 تصدير، ‏native **34/34** منها 8 تصدير).
+- `flutter build windows -t lib/v2/main_v2.dart` → ✅ في 86.2s — `virtual_design.exe` + `prepress_core.dll` (3.6MB) بجواره في `build\windows\x64\runner\Release` جاهزان للتجربة اليدوية.
 
 ### Removed
 - إزالة تتبع Git لمجلد `.agents/skills` القديم (4,468 ملف / 1,445 سكيل / 57 MB).
