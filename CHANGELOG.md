@@ -145,6 +145,8 @@
 - فحص بنيوي لعيّنة الفيلم المولّدة (`pypdf`): صفحة واحدة، MediaBox ‏A4 ‏210×297mm بالضبط، ‏`DeviceGray` ‏1-bit ‏`CCITTFaxDecode K=-1 BlackIs1=false`، علامات Vector وترويسة `Job vd_selftest_4x4 | Plate 1/1 | Ink Spot 1` — مطابق لبنية مرجع ZeroGirl عدا الفوارق المقصودة الموثّقة في RESEARCH-002 §3.6.
 - `flutter analyze` → ✅ No issues found بعد واجهة التصدير + `flutter test` → ✅ **114 passed · 2 skipped** (‏v2 **61/61** منها 9 تصدير، ‏native **34/34** منها 8 تصدير).
 - `flutter build windows -t lib/v2/main_v2.dart` → ✅ في 86.2s — `virtual_design.exe` + `prepress_core.dll` (3.6MB) بجواره في `build\windows\x64\runner\Release` جاهزان للتجربة اليدوية.
+- إصلاح تعليق جلسة الـ worker المكتشف بالتجربة اليدوية (شاشة الفصل عند 100% للأبد): ردود الـ worker كانت تُرسل إلى بورت الأوامر الخاص به (`commands.sendPort`) بدل بورت الردود في الـ main isolate (`ready`) فتُبتلع بصمت؛ العيب كامن منذ W9b/S4 ولم تكشفه الاختبارات لأنها استخدمت Fake Repository أو الجسر المباشر. أُضيف اختبار انحدار حقيقي للجلسة (`native_plate_worker_test`: ‏separate+proxy عبر isolate فعلي).
+- `flutter analyze` → ✅ No issues + `flutter test` → ✅ **116 passed · 2 skipped** (‏v2 **63/63** منها 2 جلسة worker، ‏native **34/34**) بعد الإصلاح.
 
 ### Removed
 - إزالة تتبع Git لمجلد `.agents/skills` القديم (4,468 ملف / 1,445 سكيل / 57 MB).

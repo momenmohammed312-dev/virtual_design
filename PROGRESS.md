@@ -1,7 +1,7 @@
 # PROGRESS — Virtual Design v2
 
 > **مصدر الحقيقة لحالة التنفيذ.** يُحدّث بعد كل مهمة أو مرحلة، وليس بعد "اكتمال المشروع".
-> آخر تحديث: **2026-12-10** · الفرع: `core/w8-pdf-export` · خط الأساس: `6f25f90` + W2 (`bead126`) + W3 (`cbc297e`) + W4 (`b6ec71b`) + W5 (`e72a70c`) + W7 (`ac8ed7d`) + W8 (`9de0995`) + W9a (`0d18608`، غير مدموج بعد) + W9b S1 (`2c61d94`/`1704897`) + S2 (`7498f4f`/`c97d4e0`) + S4 (`bd8c58b`) + S5 (`e025203`) + W6 (`f89a9de`) + تصدير النواة (`cae083f`) + واجهة التصدير (`3aa97e7`).
+> آخر تحديث: **2026-12-10** · الفرع: `core/w8-pdf-export` · خط الأساس: `6f25f90` + W2 (`bead126`) + W3 (`cbc297e`) + W4 (`b6ec71b`) + W5 (`e72a70c`) + W7 (`ac8ed7d`) + W8 (`9de0995`) + W9a (`0d18608`، غير مدموج بعد) + W9b S1 (`2c61d94`/`1704897`) + S2 (`7498f4f`/`c97d4e0`) + S4 (`bd8c58b`) + S5 (`e025203`) + W6 (`f89a9de`) + تصدير النواة (`cae083f`) + واجهة التصدير (`3aa97e7`) + إصلاح رد الـ worker (`036ff98`).
 
 ---
 
@@ -15,10 +15,10 @@
 | **السكيلز** | ✅ مختارة ومثبتة | 24 سكيل عالمي مختار + 5 سكيلز محلية (بدون مكتبة ضخمة) |
 | **سقالة C++ / CMake** | ✅ W1 مكتمل | DLL + CLI + CTest — بلا اعتماديات خارجية |
 | **جسر Dart FFI** | ✅ W1 + W2 | Bindings ffigen 13 + libclang 18.1.3.2 — 11/11 FFI smoke tests |
-| **بوابات W1–W9b + W6** | ✅ خضراء | `analyze` نظيف · 114 اختبار Flutter · 2 v1 مؤجلة · selftest 133/133 · وحدات النواة 394/394 · ألوان 54/54 · فصل 52/52 · أقنعة 84/84 · راستر 52/52 · optimizer 25/25 · هندسة 83/83 · PDF 44/44 |
+| **بوابات W1–W9b + W6** | ✅ خضراء | `analyze` نظيف · 116 اختبار Flutter · 2 v1 مؤجلة · selftest 133/133 · وحدات النواة 394/394 · ألوان 54/54 · فصل 52/52 · أقنعة 84/84 · راستر 52/52 · optimizer 25/25 · هندسة 83/83 · PDF 44/44 |
 | **الاعتماديات الأصلية** | ✅ مثبتة | vcpkg `2026.10.16` · OpenCV 4.14.0 + lcms 2.19.1 + libharu 2.4.6 (static-md) |
 | **واجهة v1** | ✅ تعمل كما هي | GetX + Python bridge — لا تُمس أثناء التأسيس |
-| **واجهة v2 (Riverpod)** | ✅ W9a + W9b + تصدير | هيكل RTL + قالب مطبعة + استيراد/معاينة + شاشة فصل كاملة (جدول شبلونات، خيارات، تقدّم/إلغاء، فيلم Positive/Negative، Screen Optimizer) + شاشة تصدير فيلم (ملخص القالب، حفظ PDF، تموضع، قطبية/علامات، معاينة هندسية، تقدّم/إلغاء، نسخ المسار) · 61 اختبار v2 |
+| **واجهة v2 (Riverpod)** | ✅ W9a + W9b + تصدير | هيكل RTL + قالب مطبعة + استيراد/معاينة + شاشة فصل كاملة (جدول شبلونات، خيارات، تقدّم/إلغاء، فيلم Positive/Negative، Screen Optimizer) + شاشة تصدير فيلم (ملخص القالب، حفظ PDF، تموضع، قطبية/علامات، معاينة هندسية، تقدّم/إلغاء، نسخ المسار) · 63 اختبار v2 (منها 2 جلسة worker حقيقية) |
 | **ميزات M1** | 🟡 جارية | W1–W9b + W6 + تصدير النواة والواجهة مكتملة؛ المتبقي Goldens والقياس (W10) ثم بوابة المطابع |
 | **بوابة M1** | ⛔ لم تبدأ | 10 تصاميم + 3 مطابع |
 
@@ -127,12 +127,12 @@
 | اختبارات PDF | `prepress_pdf_tests` | ✅ 44/44 PASS · `FILM PDF TESTS PASSED` (تعبئة 1-bit MSB-first وحشو الصفوف، رفض الأقنعة غير القانونية، Preflight، PDF 1-bit DeviceGray/CCITT مع `BlackIs1` لكل شبلونة، صفحات متعددة، تحقق بصري من القطبية، ومسار إخراج عربي) |
 | FFI smoke | `flutter test test/native/prepress_core_smoke_test.dart` | ✅ 11/11 passed (6 دورة حياة + 5 استيراد/Proxy/مسار عربي) |
 | توليد الربط | `dart run ffigen --config ffigen.yaml` | ✅ Bindings مولّدة من الهيدر (ffigen 13 + libclang 18.1.3.2) |
-| اختبارات UI v2 | `flutter test test/v2` | ✅ 61/61 (5 تنسيق/أرقام + 20 هندسة job_setup + 8 ودجت job_setup + 13 notifier شبلونات + 6 ودجت فصل/فيلم/optimizer + 9 notifier تصدير) |
+| اختبارات UI v2 | `flutter test test/v2` | ✅ 63/63 (5 تنسيق/أرقام + 20 هندسة job_setup + 8 ودجت job_setup + 13 notifier شبلونات + 6 ودجت فصل/فيلم/optimizer + 9 notifier تصدير + 2 جلسة worker حقيقية) |
 | اختبارات FFI | `flutter test test/native` | ✅ 34/34 (11 smoke + 15 جسر شبلونات: تعداد/خيارات/معاينة/تقدّم/إلغاء/optimizer/دمج/فصل + 8 جسر تصدير فيلم: موجب/سالب و`actual_size` ورفض الحدود والتقدّم) |
 | بناء تطبيق v2 | `flutter build windows -t lib/v2/main_v2.dart` | ✅ `build\windows\x64\runner\Release\virtual_design.exe` (191.0s) |
 | فحص بصري v2 | تشغيل الـ exe | ✅ نافذة عربية RTL + استيراد صورة فعلية 1536×1024 (4 قنوات، 8-بت، Alpha) وعرض المعاينة والبيانات |
 | التحليل | `flutter analyze` | ✅ `No issues found!` |
-| الاختبارات | `flutter test` | ✅ 114 passed · 2 skipped (v1 quarantine) |
+| الاختبارات | `flutter test` | ✅ 116 passed · 2 skipped (v1 quarantine) |
 
 ---
 
@@ -175,3 +175,4 @@
 | 2026-12-09 | إكمال W6 (نواة): `RasterOps` في `native/prepress_core/src/raster/` — عتبة ثابتة (`ink = gray <= value` مع `invert`) وGaussian متكيفة، `despeckle` بمكوّنات 8-connectivity (يحذف ما دون `min_area_px` ويعيد العدد)، وErode/Dilate/Open/Close بنوى Rect/Ellipse/Cross. حدود الصفحة: ink في Erode وempty في Dilate؛ كل النواتج `{0,255}`. تحقق صارم (أبعاد/spans/قناع ثنائي/خيارات) بحد 250M بكسل. **52/52** `prepress_raster_tests`، وإجمالي وحدات النواة **394/394**، وselftest **117/117**، وFlutter **97 + 2 مؤجلة**، analyze نظيف. `tool/build_native.ps1` يشغّل الآن optimizer + raster tests. بلا ABI وبلا واجهة. |
 | 2026-12-10 | إكمال تصدير النواة: `pp_project_export_pdf` فعلي باحترام `enabled` (`spec_json` مسطّح + Parser يدوي، ‏placement ‏`fit`/`actual_size`، ‏`job_id` من المواصفات أو Stem المصدر) + بحث RESEARCH-002 بمقارنة Illustrator وملفات فيلم مرجعية + بروتوكول جودة ملزم لكل مرحلة (مقارنة قبل الكود وبعده، قرار مالك). selftest **133/133**، وحدات النواة **394/394**، ‏analyze نظيف، ‏`test/native` **26/26**، وفحص بنيوي للعيّنة مطابق العائلة لمرجع ZeroGirl. بلا تغيير توقيع ABI. كما عُثر على البلوبرينت الرسمي عند المالك خارج الريبو (R8 محدّث). |
 | 2026-12-10 | إكمال واجهة التصدير (خطوة 3): جسر Dart ‏`exportPdf` + جلسة worker مشتركة مع الفصل + شاشة تصدير كاملة (ملخص قالب للقراءة فقط، حفظ PDF باسم مقترح، تموضع `fit`/`actual_size`، قطبية/علامات كOverrides، معاينة هندسية للصفحة، تقدّم/إلغاء، نجاح مع نسخ المسار) + بحث RESEARCH-003 بمقارنة Illustrator وPhotoshop (وضع Separations، معاينة الطباعة، Marks مستقلة). 8 اختبارات جسر تصدير + 9 ‏notifier، و`flutter test` كامل **114 passed + 2 skipped**، ‏analyze نظيف، وبناء Windows تجريبي ناجح في 86s مع الـ DLL بجواره. بلا تغيير في النواة أو الـ ABI. |
+| 2026-12-10 | إصلاح تعليق جلسة الـ worker المكتشف بالتجربة اليدوية للنسخة التجريبية (فصل عند 100% للأبد): ‏`_plateWorkerMain` كان يرسل ردوده إلى `commands.sendPort` (بورت استقباله هو) بدل بورت الـ main عبر `ready`، فتُبتلع الردود بصمت بينما تصل أحداث التقدّم. العيب كامن منذ W9b/S4 (`bd8c58b`) ولم يظهر لأن الاختبارات استخدمت Fake أو الجسر المباشر والفحص البصري السابق غطى خطوة الاستيراد فقط. الإصلاح سطر واحد ×3 مواضع + اختبارا انحدار بجلسة isolate حقيقية (`native_plate_worker_test`). `flutter test` ‏**116 passed + 2 skipped**، ‏analyze نظيف. الدروس: أي مسار worker يحتاج اختبار تكامل فعلياً لا مهيئات فقط. |
