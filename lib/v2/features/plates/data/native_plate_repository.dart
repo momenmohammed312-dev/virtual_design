@@ -714,7 +714,7 @@ Future<void> _plateWorkerMain(SendPort ready) async {
 
       if (command == 'dispose') {
         session.dispose();
-        commands.sendPort.send(<String, Object?>{'id': id, 'ok': true});
+        ready.send(<String, Object?>{'id': id, 'ok': true});
         break;
       }
 
@@ -756,7 +756,7 @@ Future<void> _plateWorkerMain(SendPort ready) async {
             ),
           _ => throw PlateFailure('Unknown plate command "$command".'),
         };
-        commands.sendPort.send(<String, Object?>{
+        ready.send(<String, Object?>{
           'id': id,
           'ok': true,
           'data': data,
@@ -764,7 +764,7 @@ Future<void> _plateWorkerMain(SendPort ready) async {
       } on Object catch (error) {
         final cancelled = error is PrepressCoreException &&
             error.status == PrepressStatus.cancelled;
-        commands.sendPort.send(<String, Object?>{
+        ready.send(<String, Object?>{
           'id': id,
           'ok': false,
           'cancelled': cancelled,

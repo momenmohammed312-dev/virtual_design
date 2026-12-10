@@ -1,0 +1,98 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:virtual_design/v2/features/plates/data/native_plate_repository.dart';
+import 'package:virtual_design/v2/features/plates/domain/plate.dart';
+
+/// Regression coverage for the worker-isolate plate session end-to-end.
+///
+/// The trial build hung at separation 100%: the worker sent its replies to
+/// its own command port (`commands.sendPort`) instead of the main isolate's
+/// response port (`ready`), so every request future never completed even
+/// though progress callbacks arrived. These tests drive the real worker
+/// (spawn, separate, proxy) instead of a fake repository.
+void main() {
+  group('NativePlateRepository worker session', () {
+    late Directory tempDir;
+    late File paletteFile;
+    late NativePlateRepository repo;
+
+    setUp(() {
+      tempDir = Directory.systemTemp.createTempSync('vd_worker_');
+      paletteFile = File(p.join(tempDir.path, 'palette_8x8.bmp'))
+        ..writeAsBytesSync(_buildBmp(8, 8, (x, y) {
+          if (x < 4 && y < 4) return 0x000000;
+          if (x >= 4 && y < 4) return 0xFF0000;
+          if (x < 4) return 0x00A000;
+          return 0xFFFFFF;
+        }));
+      repo = NativePlateRepository();
+    });
+
+    tearDown(() async {
+      await repo.close();
+      tempDir.deleteSync(recursive: true);
+    });
+
+    test('answers a proxy request before import with a fast failure',
+        () async {
+      await expectLater(
+        repo.readProxy(0).timeout(const Duration(seconds: 15)),
+        throwsA(isA<PlateFailure>()),
+      );
+    });
+
+    test('separates through the worker and reads a plate proxy', () async {
+      final stages = <int>[];
+      final plates = await repo
+          .separate(
+            paletteFile.path,
+            onProgress: (progress) => stages.add(progress.stage),
+          )
+          .timeout(const Duration(seconds: 30));
+
+      expect(plates, isNotEmpty);
+      expect(stages, contains(3)); // Lab stage reached the main isolate.
+      expect(stages.last, 2); // Done stage reported before returning.
+
+      final proxy = await repo
+          .readProxy(plates.first.id)
+          .timeout(const Duration(seconds: 30));
+      expect(proxy.width, greaterThan(0));
+      expect(proxy.rgbaBytes.length, proxy.width * proxy.height * 4);
+    });
+  });
+}
+
+Uint8List _buildBmp(int width, int height, int Function(int x, int y) rgb) {
+  final rowBytes = (width * 3 + 3) & ~3;
+  final pixelBytes = rowBytes * height;
+  final data = ByteData(54 + pixelBytes)
+    ..setUint8(0, 0x42)
+    ..setUint8(1, 0x4D)
+    ..setUint32(2, 54 + pixelBytes, Endian.little)
+    ..setUint32(10, 54, Endian.little)
+    ..setUint32(14, 40, Endian.little)
+    ..setInt32(18, width, Endian.little)
+    ..setInt32(22, height, Endian.little)
+    ..setUint16(26, 1, Endian.little)
+    ..setUint16(28, 24, Endian.little)
+    ..setUint32(34, pixelBytes, Endian.little)
+    ..setInt32(38, 2835, Endian.little)
+    ..setInt32(42, 2835, Endian.little);
+
+  for (var y = 0; y < height; y++) {
+    final sourceY = height - 1 - y;
+    for (var x = 0; x < width; x++) {
+      final color = rgb(x, sourceY);
+      final offset = 54 + y * rowBytes + x * 3;
+      data
+        ..setUint8(offset, color & 0xFF)
+        ..setUint8(offset + 1, (color >> 8) & 0xFF)
+        ..setUint8(offset + 2, (color >> 16) & 0xFF);
+    }
+  }
+  return data.buffer.asUint8List();
+}
