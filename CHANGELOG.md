@@ -77,6 +77,11 @@
 - `native/prepress_core/src/raster/raster_ops.*` + `prepress_raster`: عتبة ثابتة (`ink = gray <= value` مع `invert`) وGaussian متكيفة (`block_size` فردي 3..255، `c` منتهٍ)، `despeckle` بمكوّنات 8-connectivity يحذف ما دون `min_area_px` ويعيد عدد المحذوف، وErode/Dilate/Open/Close بنوى Rect/Ellipse/Cross وحتى 16 تكراراً. كل النواتج `{0,255}`، وحدود الصفحة ink في Erode وempty في Dilate.
 - `native/prepress_core/tests/raster_tests.cpp`: 52 فحص CTest للعتبات والحتمية وdespeckle والمورفولوجيا والحدود وin-place ورفض المدخلات غير الصالحة.
 - `tool/build_native.ps1`: قائمة اختبارات الوحدات تشمل الآن `prepress_optimizer_tests` و`prepress_raster_tests` (كان optimizer ناقصاً).
+- `pp_project_export_pdf` (نواة): تنفيذ فعلي بدل الـ stub — يكتب فيلم PDF (صفحة 1-bit `DeviceGray` لكل شبلونة **مفعّلة** بترتيب المشروع) عبر `LibHaruWriter`، مع تقدّم/إلغاء تعاوني، ورفض صريح عند غياب الشبلونات أو المفعّلة.
+- مخطط `spec_json` مسطّح موثّق في `prepress_c_api.h` (بلا تغيير توقيع ABI): حقول اختيارية `page_width_mm/page_height_mm/dpi/margin_mm/registration_marks/mark_style/polarity/job_id/placement/source_dpi`؛ الـ Parser يدوي داخل `project.cpp` (أرقام/منطقي/نصوص فقط، بلا اعتماديات vcpkg جديدة)، والمفاتيح غير المعروفة تُتجاهل والحقول الخاطئة نوعاً/مدىً تُرفض. `placement: fit` (افتراضي) أو `actual_size` بشرط عدم تجاوز منطقة الطباعة.
+- `job_id` في ترويسة الفيلم: من المواصفات، وإلا مشتق من Stem ملف المصدر المستورد (RESEARCH-002 D-08).
+- `prepress_cli --selftest`: 16 فحص تصدير جديداً (117 ← **133/133**) — كتابة افتراضية، صفحات بعدد المفعّلة، `BlackIs1` للقطبيتين، رفض spec مشوّه/`dpi` خارج النطاق/مسار فارغ، `actual_size`، ورفض التصدير بعد إبطال الشبلونات بإعادة الاستيراد. العيّنة تُترك في `%TEMP%\vd_selftest_film.pdf` للفحص.
+- `VD/research/RESEARCH-002-illustrator-film-pdf.md`: مقارنة سلوكية/بنيوية مع Illustrator 2020 (`Print.aip`/`PDFFormatUI.aip`: ‏Positive/Negative، ‏Emulsion، ‏Marks، ضغط Mono ‏CCITT/ZIP) ومع ملفي فيلم مرجعيين (ZeroGirl CCITT G4، ZeroCtrl Flate) — 8 قرارات (D-01..D-08) وبروتوكول جودة ملزم لكل مرحلة قادمة (قرار مالك 2026-12-10): بحث مقارنة قبل الكود + اختبارات مقارنة بعد الكود بهدف تطابق قابل للقياس 100% حيث وُجد مرجع، وتفوّق مرقّم أينما أمكن.
 
 ### Changed
 - `tool/build_native.ps1` يشغّل `prepress_optimizer_tests` و`prepress_raster_tests` ضمن بوابات البناء، بعد إضافتهما إلى CMake.
@@ -127,6 +132,10 @@
 - `prepress_raster_tests` → ✅ 52/52 PASS · العتبة الثابتة/المتكيفة، حتمية التكيف، despeckle، المورفولوجيا، الحدود، in-place، ورفض الخيارات غير الصالحة.
 - وحدات النواة مجتمعة → ✅ 394/394 (54 ألوان + 52 فصل + 84 أقنعة + 52 راستر + 25 optimizer + 83 هندسة + 44 PDF).
 - `tool/build_native.ps1` → ✅ يشغّل selftest 117/117 ثم اختبارات الوحدات السبعة بلا فشل.
+- `prepress_cli --selftest` → ✅ **133/133 PASS** بعد تنفيذ تصدير النواة (16 فحص تصدير جديداً).
+- `tool/build_native.ps1` → ✅ بناء نظيف بلا تحذيرات جديدة + سبع وحدات CTest ناجحة (COLOR/SEPARATION/OPTIMIZER/MASK/RASTER/PRINT/PDF — إجمالي 394 دون تغيير).
+- `flutter analyze` → ✅ No issues found + `flutter test test/native` → ✅ **26/26** على الـ DLL المحدّث بعد التصدير.
+- فحص بنيوي لعيّنة الفيلم المولّدة (`pypdf`): صفحة واحدة، MediaBox ‏A4 ‏210×297mm بالضبط، ‏`DeviceGray` ‏1-bit ‏`CCITTFaxDecode K=-1 BlackIs1=false`، علامات Vector وترويسة `Job vd_selftest_4x4 | Plate 1/1 | Ink Spot 1` — مطابق لبنية مرجع ZeroGirl عدا الفوارق المقصودة الموثّقة في RESEARCH-002 §3.6.
 
 ### Removed
 - إزالة تتبع Git لمجلد `.agents/skills` القديم (4,468 ملف / 1,445 سكيل / 57 MB).
