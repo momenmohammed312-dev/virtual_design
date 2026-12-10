@@ -1,7 +1,7 @@
 # PROGRESS — Virtual Design v2
 
 > **مصدر الحقيقة لحالة التنفيذ.** يُحدّث بعد كل مهمة أو مرحلة، وليس بعد "اكتمال المشروع".
-> آخر تحديث: **2026-12-10** · الفرع: `core/w8-pdf-export` · خط الأساس: `6f25f90` + W2 (`bead126`) + W3 (`cbc297e`) + W4 (`b6ec71b`) + W5 (`e72a70c`) + W7 (`ac8ed7d`) + W8 (`9de0995`) + W9a (`0d18608`، غير مدموج بعد) + W9b S1 (`2c61d94`/`1704897`) + S2 (`7498f4f`/`c97d4e0`) + S4 (`bd8c58b`) + S5 (`e025203`) + W6 (`f89a9de`) + تصدير النواة (`cae083f`) + واجهة التصدير (`3aa97e7`) + إصلاح رد الـ worker (`036ff98`).
+> آخر تحديث: **2026-12-10** · الفرع: `core/w8-pdf-export` · خط الأساس: `6f25f90` + W2 (`bead126`) + W3 (`cbc297e`) + W4 (`b6ec71b`) + W5 (`e72a70c`) + W7 (`ac8ed7d`) + W8 (`9de0995`) + W9a (`0d18608`، غير مدموج بعد) + W9b S1 (`2c61d94`/`1704897`) + S2 (`7498f4f`/`c97d4e0`) + S4 (`bd8c58b`) + S5 (`e025203`) + W6 (`f89a9de`) + تصدير النواة (`cae083f`) + واجهة التصدير (`3aa97e7`) + إصلاح رد الـ worker (`036ff98`) + تحكمات الفصل (`c40396d`).
 
 ---
 
@@ -15,10 +15,10 @@
 | **السكيلز** | ✅ مختارة ومثبتة | 24 سكيل عالمي مختار + 5 سكيلز محلية (بدون مكتبة ضخمة) |
 | **سقالة C++ / CMake** | ✅ W1 مكتمل | DLL + CLI + CTest — بلا اعتماديات خارجية |
 | **جسر Dart FFI** | ✅ W1 + W2 | Bindings ffigen 13 + libclang 18.1.3.2 — 11/11 FFI smoke tests |
-| **بوابات W1–W9b + W6** | ✅ خضراء | `analyze` نظيف · 116 اختبار Flutter · 2 v1 مؤجلة · selftest 133/133 · وحدات النواة 394/394 · ألوان 54/54 · فصل 52/52 · أقنعة 84/84 · راستر 52/52 · optimizer 25/25 · هندسة 83/83 · PDF 44/44 |
+| **بوابات W1–W9b + W6** | ✅ خضراء | `analyze` نظيف · 118 اختبار Flutter · 2 v1 مؤجلة · selftest 133/133 · وحدات النواة 394/394 · ألوان 54/54 · فصل 52/52 · أقنعة 84/84 · راستر 52/52 · optimizer 25/25 · هندسة 83/83 · PDF 44/44 |
 | **الاعتماديات الأصلية** | ✅ مثبتة | vcpkg `2026.10.16` · OpenCV 4.14.0 + lcms 2.19.1 + libharu 2.4.6 (static-md) |
 | **واجهة v1** | ✅ تعمل كما هي | GetX + Python bridge — لا تُمس أثناء التأسيس |
-| **واجهة v2 (Riverpod)** | ✅ W9a + W9b + تصدير | هيكل RTL + قالب مطبعة + استيراد/معاينة + شاشة فصل كاملة (جدول شبلونات، خيارات، تقدّم/إلغاء، فيلم Positive/Negative، Screen Optimizer) + شاشة تصدير فيلم (ملخص القالب، حفظ PDF، تموضع، قطبية/علامات، معاينة هندسية، تقدّم/إلغاء، نسخ المسار) · 63 اختبار v2 (منها 2 جلسة worker حقيقية) |
+| **واجهة v2 (Riverpod)** | ✅ W9a + W9b + تصدير | هيكل RTL + قالب مطبعة + استيراد/معاينة + شاشة فصل كاملة (جدول شبلونات، خيارات، تقدّم/إلغاء، فيلم Positive/Negative، Screen Optimizer) + شاشة تصدير فيلم (ملخص القالب، حفظ PDF، تموضع، قطبية/علامات، معاينة هندسية، تقدّم/إلغاء، نسخ المسار) · 65 اختبار v2 (منها 3 جلسة worker حقيقية) |
 | **ميزات M1** | 🟡 جارية | W1–W9b + W6 + تصدير النواة والواجهة مكتملة؛ المتبقي Goldens والقياس (W10) ثم بوابة المطابع |
 | **بوابة M1** | ⛔ لم تبدأ | 10 تصاميم + 3 مطابع |
 
@@ -57,6 +57,7 @@
 | W9b | Film View + Film Positive + Layers + Screen Optimizer | 🟡 جارٍ — S1/S2/S4/S5 مكتملة | موافقة ABI 2026-12-08 · S1: هيدر additive + فصل K-Means فعلي + تعداد/خيارات/معاينة شبلونة · S2: جسر Dart + 10 اختبارات native · S4: شاشة الخطوة 2 (جدول/خيارات/تقدّم/إلغاء/فيلم) + 14 اختبار Dart/ودجت + 2 native · S5: Screen Optimizer (ΔE₀₀، دمج/فصل LIFO) + 5 اختبارات Dart + 3 native + 25 CTest · المتبقي: احترام `enabled` في `export_pdf` اكتمل في مرحلة تصدير النواة؛ والآن Goldens والقياس وربط التصدير بالواجهة |
 | تصدير النواة | ✅ مكتمل (نواة) | `pp_project_export_pdf` فعلي (RESEARCH-002): ‏`spec_json` مسطّح بـ Parser يدوي بلا اعتماديات vcpkg جديدة، الشبلونات المفعّلة فقط بترتيب المشروع، ‏placement ‏`fit`/`actual_size`، ‏`job_id` من المواصفات أو Stem المصدر، تقدّم/إلغاء تعاوني. selftest 133/133 · عيّنة بنيوية مطابقة العائلة لمرجع ZeroGirl (CCITT G4 ‏1-bit ‏DeviceGray) عدا فوارق مقصودة موثّقة. بلا تغيير توقيع ABI (توثيق المخطط في الهيدر) |
 | واجهة التصدير (خطوة 3) | ✅ مكتمل | جسر Dart `exportPdf`/`PrepressExportSpec` + جلسة worker مشتركة (`NativePlateRepository` ينفّذ `FilmExportRepository`) + شاشة تصدير: ملخص القالب للقراءة فقط (مصدر حقيقة واحد)، حوار حفظ باسم مقترح، تموضع `fit`/`actual_size`+‏`sourceDpi`، قطبية وعلامات كOverrides، معاينة هندسية للصفحة، تقدّم/إلغاء، نجاح مع نسخ المسار. بحث RESEARCH-003 (Illustrator+Photoshop). 8 اختبارات جسر + 9 notifier · بناء Windows تجريبي ناجح (86s) |
+| تحكمات الفصل والمعاينة | ✅ مكتمل | `params_json` للفصل صار مخططاً فعلياً (`colors` ‏1–16 + عتبة `L*` للون الواحد) في النواة والجسر والواجهة (بطاقة ألوان الفصل بشرائح ومنزلق عتبة)؛ شرح ΔE وتحذير عند ‏`ΔE > 12` في محسّن الشاشات؛ بان/زوم (`InteractiveViewer`) لمعاينتي الفصل والتصدير. بحث RESEARCH-004 (Image Trace). selftest ‏145/145 |
 | W10 | prepress_bench + Golden Tests + قياس i5-6300U | ⛔ | بعد W2–W9b |
 
 ---
@@ -117,7 +118,7 @@
 | البوابة | الأمر | النتيجة الفعلية |
 |---|---|---|
 | بناء النواة | `tool/build_native.ps1` | ✅ CMake + MSVC 19.44 + vcpkg `x64-windows-static-md` · `prepress_core.dll` (3.0 MB، اعتماد CRT فقط) |
-| ABI selftest | `prepress_cli --selftest` | ✅ 133/133 PASS · `SELFTEST PASSED` (استيراد PNG وBMP، progress/cancel، قراءة الـ Proxy، رفض Header كبير للصيغ الأربع، فصل K-Means فعلي، تعداد/خيارات/معاينة شبلونات، Screen Optimizer، دمج/فصل الشبلونات، تصدير فيلم PDF: صفحات بعدد المفعّلة و`BlackIs1` للقطبيتين ورفض spec مشوّه و`actual_size`، وإعادة الاستيراد تُبطل الشبلونات وترفض التصدير) |
+| ABI selftest | `prepress_cli --selftest` | ✅ 145/145 PASS · `SELFTEST PASSED` (استيراد PNG وBMP، progress/cancel، قراءة الـ Proxy، رفض Header كبير للصيغ الأربع، فصل K-Means فعلي بـ `colors`/`threshold` ورفض القيم الخارجة، تعداد/خيارات/معاينة شبلونات، Screen Optimizer، دمج/فصل الشبلونات، تصدير فيلم PDF: صفحات بعدد المفعّلة و`BlackIs1` للقطبيتين ورفض spec مشوّه و`actual_size`، وإعادة الاستيراد تُبطل الشبلونات وترفض التصدير) |
 | اختبارات الألوان | `prepress_color_tests` | ✅ 54/54 PASS · `COLOUR TESTS PASSED` (ΔE₀₀ مطابق لـ Sharma 2005، sRGB→Lab، 16-bit، Linear sRGB، CMYK عبر RSWOP.icm، رفض المدخلات غير الصالحة) |
 | اختبارات الفصل | `prepress_separation_tests` | ✅ 52/52 PASS · `SEPARATION TESTS PASSED` (K-Means++ حتمي، استرجاع الألوان، Ignore White، Alpha، دمج ΔE₀₀، حد التغطية، Fabric Knockout، و4 فئات مصنّف) |
 | اختبارات الأقنعة | `prepress_mask_tests` | ✅ 84/84 PASS · `MASK TESTS PASSED` (قطبية Ink=255، بلاطات 256×256، فرشاة/ممحاة، تحرير البلاطات، Undo/Redo، التحرير البنيوي للدمج/الفصل، حدود الأمان) |
@@ -127,12 +128,12 @@
 | اختبارات PDF | `prepress_pdf_tests` | ✅ 44/44 PASS · `FILM PDF TESTS PASSED` (تعبئة 1-bit MSB-first وحشو الصفوف، رفض الأقنعة غير القانونية، Preflight، PDF 1-bit DeviceGray/CCITT مع `BlackIs1` لكل شبلونة، صفحات متعددة، تحقق بصري من القطبية، ومسار إخراج عربي) |
 | FFI smoke | `flutter test test/native/prepress_core_smoke_test.dart` | ✅ 11/11 passed (6 دورة حياة + 5 استيراد/Proxy/مسار عربي) |
 | توليد الربط | `dart run ffigen --config ffigen.yaml` | ✅ Bindings مولّدة من الهيدر (ffigen 13 + libclang 18.1.3.2) |
-| اختبارات UI v2 | `flutter test test/v2` | ✅ 63/63 (5 تنسيق/أرقام + 20 هندسة job_setup + 8 ودجت job_setup + 13 notifier شبلونات + 6 ودجت فصل/فيلم/optimizer + 9 notifier تصدير + 2 جلسة worker حقيقية) |
+| اختبارات UI v2 | `flutter test test/v2` | ✅ 65/65 (5 تنسيق/أرقام + 20 هندسة job_setup + 8 ودجت job_setup + 13 notifier شبلونات + 6 ودجت فصل/فيلم/optimizer + 9 notifier تصدير + 3 جلسة worker حقيقية منها ألوان/عتبة) |
 | اختبارات FFI | `flutter test test/native` | ✅ 34/34 (11 smoke + 15 جسر شبلونات: تعداد/خيارات/معاينة/تقدّم/إلغاء/optimizer/دمج/فصل + 8 جسر تصدير فيلم: موجب/سالب و`actual_size` ورفض الحدود والتقدّم) |
 | بناء تطبيق v2 | `flutter build windows -t lib/v2/main_v2.dart` | ✅ `build\windows\x64\runner\Release\virtual_design.exe` (191.0s) |
 | فحص بصري v2 | تشغيل الـ exe | ✅ نافذة عربية RTL + استيراد صورة فعلية 1536×1024 (4 قنوات، 8-بت، Alpha) وعرض المعاينة والبيانات |
 | التحليل | `flutter analyze` | ✅ `No issues found!` |
-| الاختبارات | `flutter test` | ✅ 116 passed · 2 skipped (v1 quarantine) |
+| الاختبارات | `flutter test` | ✅ 118 passed · 2 skipped (v1 quarantine) |
 
 ---
 
@@ -148,7 +149,7 @@
 8. ✅ تنفيذ W8 (`IPdfWriter` + `LibHaruWriter` + 1-bit + Preflight) — داخلياً مع CTest، بلا ABI.
 9. ✅ تنفيذ W9a (هيكل Riverpod + قالب المطبعة + الاستيراد والمعاينة + 10 مقاسات ومخصص + قفل نسبة العرض/الارتفاع) — 33 اختبار v2، بلا ABI.
 10. ✅ تنفيذ W9b S1/S2/S4/S5 (ABI الفصل + جسر Dart + شاشة الخطوة 2 + Screen Optimizer بدمج/فصل LIFO).
-11. ✅ تنفيذ W6 RasterOps (Threshold ثابت/متكيف + Despeckle + MorphOps) — 52 فحص CTest؛ ثم ✅ تصدير النواة `pp_project_export_pdf` مع احترام `enabled` (RESEARCH-002). ثم ✅ واجهة التصدير (Dart bridge + شاشة خطوة 3 وفق بروتوكول مقارنة الجودة، RESEARCH-003) وبناء Windows تجريبي. التالي: Golden Baselines من Python Oracle لـ TC-01 وTC-10، ثم W10 القياس الفعلي على i5-6300U، ثم بوابة M1 (10 تصاميم + 3 مطابع).
+11. ✅ تنفيذ W6 RasterOps (Threshold ثابت/متكيف + Despeckle + MorphOps) — 52 فحص CTest؛ ثم ✅ تصدير النواة `pp_project_export_pdf` مع احترام `enabled` (RESEARCH-002). ثم ✅ واجهة التصدير (Dart bridge + شاشة خطوة 3 وفق بروتوكول مقارنة الجودة، RESEARCH-003) وبناء Windows تجريبي. التالي: Golden Baselines من Python Oracle لـ TC-01 وTC-10، ثم W10 القياس الفعلي على i5-6300U، ثم بوابة M1 (10 تصاميم + 3 مطابع). ومن ملاحظات التجربة اليدوية: ✅ تحكمات فصل (ألوان/عتبة) وبان/زوم معاينات وشرح وتحذير محسّن الشاشات (RESEARCH-004)؛ وفي الانتظار فيديوهات سير عمل المالك (Image Trace) كمرجع ذهبي إضافي.
 
 ---
 
@@ -176,3 +177,4 @@
 | 2026-12-10 | إكمال تصدير النواة: `pp_project_export_pdf` فعلي باحترام `enabled` (`spec_json` مسطّح + Parser يدوي، ‏placement ‏`fit`/`actual_size`، ‏`job_id` من المواصفات أو Stem المصدر) + بحث RESEARCH-002 بمقارنة Illustrator وملفات فيلم مرجعية + بروتوكول جودة ملزم لكل مرحلة (مقارنة قبل الكود وبعده، قرار مالك). selftest **133/133**، وحدات النواة **394/394**، ‏analyze نظيف، ‏`test/native` **26/26**، وفحص بنيوي للعيّنة مطابق العائلة لمرجع ZeroGirl. بلا تغيير توقيع ABI. كما عُثر على البلوبرينت الرسمي عند المالك خارج الريبو (R8 محدّث). |
 | 2026-12-10 | إكمال واجهة التصدير (خطوة 3): جسر Dart ‏`exportPdf` + جلسة worker مشتركة مع الفصل + شاشة تصدير كاملة (ملخص قالب للقراءة فقط، حفظ PDF باسم مقترح، تموضع `fit`/`actual_size`، قطبية/علامات كOverrides، معاينة هندسية للصفحة، تقدّم/إلغاء، نجاح مع نسخ المسار) + بحث RESEARCH-003 بمقارنة Illustrator وPhotoshop (وضع Separations، معاينة الطباعة، Marks مستقلة). 8 اختبارات جسر تصدير + 9 ‏notifier، و`flutter test` كامل **114 passed + 2 skipped**، ‏analyze نظيف، وبناء Windows تجريبي ناجح في 86s مع الـ DLL بجواره. بلا تغيير في النواة أو الـ ABI. |
 | 2026-12-10 | إصلاح تعليق جلسة الـ worker المكتشف بالتجربة اليدوية للنسخة التجريبية (فصل عند 100% للأبد): ‏`_plateWorkerMain` كان يرسل ردوده إلى `commands.sendPort` (بورت استقباله هو) بدل بورت الـ main عبر `ready`، فتُبتلع الردود بصمت بينما تصل أحداث التقدّم. العيب كامن منذ W9b/S4 (`bd8c58b`) ولم يظهر لأن الاختبارات استخدمت Fake أو الجسر المباشر والفحص البصري السابق غطى خطوة الاستيراد فقط. الإصلاح سطر واحد ×3 مواضع + اختبارا انحدار بجلسة isolate حقيقية (`native_plate_worker_test`). `flutter test` ‏**116 passed + 2 skipped**، ‏analyze نظيف. الدروس: أي مسار worker يحتاج اختبار تكامل فعلياً لا مهيئات فقط. |
+| 2026-12-10 | تحكمات فصل مستوحاة من تجربة Image Trace الحقيقية (RESEARCH-004): مخطط `params_json` فعلي للفصل (`colors` ‏1–16 ووضع عتبة `L*` للون الواحد) في النواة مع رفض صارم للمجهول والخارج، وتمريره عبر الجسر والـ worker والـ Notifier (`setColorCount`)، وبطاقة ألوان فصل + منزلق عتبة في الشاشة؛ شرح ΔE في محسّن الشاشات + تحذير عند ‏`ΔE > 12` (المستخدم كان يظن الرقم عدد شبلونات)؛ بان/زوم للمعاينات (`InteractiveViewer` للفيلم وصفحة التصدير). selftest ‏**145/145**، ‏`flutter test` ‏**118 passed + 2 skipped**، ‏analyze نظيف. نسخ الـ DLL الجديد لمجلد التجربة معلّق على إغلاق النسخة التجريبية القديمة (تقفل الملف). |

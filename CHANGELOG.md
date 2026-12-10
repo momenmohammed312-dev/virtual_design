@@ -89,6 +89,12 @@
 - مفاتيح ARB جديدة (ar/en): 34 مفتاح تصدير (منها `exportPagesCount` بعنصر نائب `int`) مع إعادة توليد `lib/v2/l10n/gen`.
 - اختبارات جديدة: `test/native/prepress_core_export_test.dart` (8 — ملف فيلم حقيقي موجب/سالب، `actual_size`، رفض الحدود وتعطيل الكل، تقدّم) و`test/v2/export_notifier_test.dart` (9).
 - `VD/research/RESEARCH-003-export-screen-ux.md`: مقارنة شاشة التصدير مع Illustrator (`PDFFormatUI.aip` — Marks مستقلة بـ Offset/Weight) وPhotoshop 2021 (وضع Separations ومعاينة الطباعة وشاشات الهاف تون) — 6 قرارات (D-01..D-06) و5 اقتراحات (S-1..S-5) بحالات تنفيذ صريحة.
+- `pp_project_separate`: ‏`params_json` صار مخططاً فعلياً بدل المحجوز — ‏`colors` (‏1–16) و`threshold` (‏0–100 ‏L*، يتطلب `colors == 1` لوضع شبلونة عتبة واحدة)؛ رفض صارم للمفاتيح المجهولة والقيم الخارجة؛ الغياب يبقي افتراضي المحرك (حتى 6 ألوان). توثيق المخطط في `prepress_c_api.h` بلا تغيير توقيع.
+- فصل/واجهة: تمرير `colors`/`threshold` عبر الجسر والـ worker والـ `PlatesNotifier` (`setColorCount`)، وبطاقة «عدد ألوان الفصل» في شاشة الشبلونات (شرائح تلقائي/1–8 + منزلق عتبة للون الواحد) تُعيد الفصل فوراً بنفس الجلسة.
+- محسّن الشاشات: شرح أن الرقم حدّ تشابه ΔE لا عدد شبلونات، وتحذير بصري عند اقتراحات `ΔE > 12`.
+- معاينات: ‏`InteractiveViewer` (بان/زوم) حول معاينة فيلم الشبلونة ومعاينة صفحة التصدير.
+- مفاتيح ARB جديدة (ar/en): ‏`separationColors*` و`separationThresholdLabel` و`optimizerExplain` و`optimizerFarWarning` + إعادة توليد gen-l10n.
+- `VD/research/RESEARCH-004-image-trace-separation.md`: مقابلة تحكمات Image Trace الحقيقية (Mode/Threshold/Palette مقابل Paths/Corners/Noise المتجهية المؤجلة لـ M4) — 5 قرارات و4 اقتراحات، من ملاحظات تجربة يدوية.
 
 ### Changed
 - `tool/build_native.ps1` يشغّل `prepress_optimizer_tests` و`prepress_raster_tests` ضمن بوابات البناء، بعد إضافتهما إلى CMake.
@@ -147,6 +153,9 @@
 - `flutter build windows -t lib/v2/main_v2.dart` → ✅ في 86.2s — `virtual_design.exe` + `prepress_core.dll` (3.6MB) بجواره في `build\windows\x64\runner\Release` جاهزان للتجربة اليدوية.
 - إصلاح تعليق جلسة الـ worker المكتشف بالتجربة اليدوية (شاشة الفصل عند 100% للأبد): ردود الـ worker كانت تُرسل إلى بورت الأوامر الخاص به (`commands.sendPort`) بدل بورت الردود في الـ main isolate (`ready`) فتُبتلع بصمت؛ العيب كامن منذ W9b/S4 ولم تكشفه الاختبارات لأنها استخدمت Fake Repository أو الجسر المباشر. أُضيف اختبار انحدار حقيقي للجلسة (`native_plate_worker_test`: ‏separate+proxy عبر isolate فعلي).
 - `flutter analyze` → ✅ No issues + `flutter test` → ✅ **116 passed · 2 skipped** (‏v2 **63/63** منها 2 جلسة worker، ‏native **34/34**) بعد الإصلاح.
+- `prepress_cli --selftest` → ✅ **145/145 PASS** (‏+12 فحص `params_json`: ‏`colors=1` وعتبة ← شبلونة واحدة، ورفض `0`/`17`/المجهول/العتبة المنفردة).
+- اختبارات مستهدفة → ✅ **46/46** (جسر تصدير + فصل + ودجت شاشة الفصل ببطاقة الألوان) و`flutter test` كامل → ✅ **118 passed · 2 skipped** (‏v2 **65/65**).
+- `flutter build windows -t lib/v2/main_v2.dart` → ✅ في 108.2s بـ `app.so` محدّث؛ نسخ الـ `prepress_core.dll` الجديد (3,610,624 بايت) إلى مجلد التجربة ينتظر إغلاق النسخة التجريبية القديمة التي تقفل الملف.
 
 ### Removed
 - إزالة تتبع Git لمجلد `.agents/skills` القديم (4,468 ملف / 1,445 سكيل / 57 MB).
