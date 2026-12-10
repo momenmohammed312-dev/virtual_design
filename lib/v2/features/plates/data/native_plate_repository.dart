@@ -8,6 +8,9 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 
 import '../../../../core/native/prepress_core.dart';
+import '../../export/application/export_repository.dart';
+import '../../export/domain/export_film.dart';
+import '../../job_setup/domain/job_setup.dart';
 import '../application/plate_repository.dart';
 import '../domain/plate.dart';
 
@@ -20,7 +23,12 @@ import '../domain/plate.dart';
 ///
 /// A raw job-handle address is shared with the main isolate solely for
 /// cooperative cancellation; the native function only flips an atomic flag.
-final class NativePlateRepository implements PlateRepository {
+///
+/// The same session handed to the export step also implements
+/// [FilmExportRepository], so film writing reuses the separated plates
+/// instead of importing and separating again.
+final class NativePlateRepository
+    implements PlateRepository, FilmExportRepository {
   _PlateWorker? _worker;
   PrepressCore? _canceller;
   ffi.Pointer<PrepressJobHandle>? _jobSlot;
@@ -213,6 +221,71 @@ final class NativePlateRepository implements PlateRepository {
     return _platesFromData(data);
   }
 
+  /// Writes the film PDF from the current worker session (same project and
+  /// plates as [separate]); the masks never leave the worker.
+  ///
+  /// [onProgress] is invoked on the main isolate while native work runs.
+  /// Throws [ExportCancelled] when [cancelExport] stops the job.
+  @override
+  Future<void> exportPdf(
+    ExportRequest request, {
+    void Function(ExportProgress progress)? onProgress,
+  }) async {
+    _cancelRequested = false;
+    _cancelTimer?.cancel();
+    _cancelTimer = null;
+
+    final slot = _jobSlot ??= calloc<PrepressJobHandle>();
+    slot.value = ffi.nullptr;
+
+    final progressSink = onProgress;
+    final callable = progressSink == null
+        ? null
+        : ffi.NativeCallable<PrepressProgressNative>.listener(
+            (
+              int jobId,
+              double progress,
+              int stage,
+              ffi.Pointer<ffi.Void> userData,
+            ) {
+              progressSink(
+                ExportProgress(
+                  jobId: jobId,
+                  progress: progress.clamp(0.0, 1.0).toDouble(),
+                  stage: stage,
+                ),
+              );
+            },
+          );
+
+    try {
+      final worker = await _ensureWorker();
+      await worker.request('exportPdf', <String, Object?>{
+        'outPath': request.outPath,
+        'spec': _toPrepressSpec(request).toJson(),
+        'jobSlot': slot.address,
+        'progress': callable?.nativeFunction.address ?? 0,
+      });
+    } on PlateCancelled {
+      throw const ExportCancelled();
+    } on PlateFailure catch (failure) {
+      throw ExportFailure(
+        failure.details,
+        code: _exportFailureCode(failure.code),
+      );
+    } finally {
+      callable?.close();
+      _cancelTimer?.cancel();
+      _cancelTimer = null;
+      _cancelRequested = false;
+    }
+  }
+
+  /// Requests cooperative cancellation of the running export. Shares the
+  /// separation job slot on purpose: the UI never runs both at once.
+  @override
+  void cancelExport() => cancelSeparation();
+
   @override
   Future<void> close() async {
     _cancelTimer?.cancel();
@@ -288,6 +361,42 @@ PrepressOptimizeMode _toPrepressMode(PlateOptimizeMode mode) {
     PlateOptimizeMode.nearest => PrepressOptimizeMode.nearest,
     PlateOptimizeMode.targetCount => PrepressOptimizeMode.targetCount,
     PlateOptimizeMode.closePairs => PrepressOptimizeMode.closePairs,
+  };
+}
+
+/// Maps the UI-facing export request to the FFI spec. The mark style stays
+/// cross in M1 (JobSetup has no style field yet; RESEARCH-003 S-4).
+PrepressExportSpec _toPrepressSpec(ExportRequest request) {
+  return PrepressExportSpec(
+    pageWidthMm: request.pageWidthMm,
+    pageHeightMm: request.pageHeightMm,
+    dpi: request.dpi,
+    marginMm: request.marginMm,
+    registrationMarks: request.registrationMarks,
+    markStyle: switch (request.markStyle) {
+      ExportMarkStyle.circle => PrepressMarkStyle.circle,
+      ExportMarkStyle.crossedCircle => PrepressMarkStyle.crossedCircle,
+      ExportMarkStyle.cross => PrepressMarkStyle.cross,
+    },
+    polarity: request.polarity == FilmPolarity.negative
+        ? PrepressFilmPolarity.negative
+        : PrepressFilmPolarity.positive,
+    jobId: request.jobId,
+    placement: request.placement == ExportPlacement.actualSize
+        ? PrepressPlacement.actualSize
+        : PrepressPlacement.fit,
+    sourceDpi: request.sourceDpi,
+  );
+}
+
+ExportFailureCode _exportFailureCode(PlateFailureCode code) {
+  return switch (code) {
+    PlateFailureCode.limitExceeded => ExportFailureCode.limitExceeded,
+    PlateFailureCode.invalidArgument => ExportFailureCode.invalidArgument,
+    PlateFailureCode.outOfMemory => ExportFailureCode.outOfMemory,
+    PlateFailureCode.decodeFailed ||
+    PlateFailureCode.notImplemented ||
+    PlateFailureCode.internal => ExportFailureCode.internal,
   };
 }
 
@@ -523,6 +632,56 @@ final class _WorkerSession {
     return _allPlates(project);
   }
 
+  bool exportPdf(
+    String outPath,
+    Map<String, Object?> specJson,
+    int jobSlotAddress,
+    int progressAddress,
+  ) {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    final progress = progressAddress == 0
+        ? null
+        : ffi.Pointer<ffi.NativeFunction<PrepressProgressNative>>.fromAddress(
+            progressAddress,
+          );
+    final jobSlot =
+        ffi.Pointer<PrepressJobHandle>.fromAddress(jobSlotAddress);
+    project.exportPdf(
+      outPath,
+      spec: _specFromJson(specJson),
+      progress: progress,
+      outJobSlot: jobSlot,
+    );
+    return true;
+  }
+
+  PrepressExportSpec _specFromJson(Map<String, Object?> json) {
+    double numberOf(String key) => (json[key]! as num).toDouble();
+    return PrepressExportSpec(
+      pageWidthMm: numberOf('page_width_mm'),
+      pageHeightMm: numberOf('page_height_mm'),
+      dpi: (json['dpi']! as num).toInt(),
+      marginMm: numberOf('margin_mm'),
+      registrationMarks: json['registration_marks']! as bool,
+      markStyle: switch (json['mark_style']) {
+        'circle' => PrepressMarkStyle.circle,
+        'crossed_circle' => PrepressMarkStyle.crossedCircle,
+        _ => PrepressMarkStyle.cross,
+      },
+      polarity: json['polarity'] == 'negative'
+          ? PrepressFilmPolarity.negative
+          : PrepressFilmPolarity.positive,
+      jobId: json['job_id'] as String? ?? '',
+      placement: json['placement'] == 'actual_size'
+          ? PrepressPlacement.actualSize
+          : PrepressPlacement.fit,
+      sourceDpi: (json['source_dpi'] as num?)?.toInt(),
+    );
+  }
+
   List<Map<String, Object?>> _allPlates(PrepressProject project) {
     return <Map<String, Object?>>[
       for (final plate in project.plates) _plateToMap(plate),
@@ -589,6 +748,12 @@ Future<void> _plateWorkerMain(SendPort ready) async {
               message['mergePlateId']! as int,
             ),
           'split' => session.split(message['plateId']! as int),
+          'exportPdf' => session.exportPdf(
+              message['outPath']! as String,
+              (message['spec']! as Map).cast<String, Object?>(),
+              message['jobSlot']! as int,
+              message['progress']! as int,
+            ),
           _ => throw PlateFailure('Unknown plate command "$command".'),
         };
         commands.sendPort.send(<String, Object?>{

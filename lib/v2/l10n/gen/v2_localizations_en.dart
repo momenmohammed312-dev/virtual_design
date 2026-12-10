@@ -418,5 +418,117 @@ class V2LocalizationsEn extends V2Localizations {
       'Enter a numeric value greater than zero.';
 
   @override
+  String get exportTitle => 'Export film';
+
+  @override
+  String get nextExportStep => 'Next: export film';
+
+  @override
+  String get exportFileTitle => 'Output film file';
+
+  @override
+  String get exportChoosePath => 'Choose save location and file name';
+
+  @override
+  String get exportOutputPathHint => 'No file chosen yet';
+
+  @override
+  String get exportSummaryTitle => 'Press summary (from setup step)';
+
+  @override
+  String get exportSheetSize => 'Sheet size';
+
+  @override
+  String get exportSheetDpi => 'Output DPI';
+
+  @override
+  String get exportMargin => 'Safe margin';
+
+  @override
+  String get exportDesignArea => 'Design area';
+
+  @override
+  String get exportPagesReady => 'Film pages ready (enabled plates)';
+
+  @override
+  String get exportPlacementTitle => 'Artwork placement';
+
+  @override
+  String get exportPlacementFit => 'Fit printable area';
+
+  @override
+  String get exportPlacementFitHint =>
+      'Largest size inside the margin, keeping the aspect ratio.';
+
+  @override
+  String get exportPlacementActual => 'Actual size 1:1';
+
+  @override
+  String get exportPlacementActualHint =>
+      'True physical size from the source resolution.';
+
+  @override
+  String get exportSourceDpi => 'Source resolution (DPI)';
+
+  @override
+  String get exportSourceDpiInvalid => 'Enter an integer between 72 and 1200.';
+
+  @override
+  String get exportActualTooBig =>
+      'Actual size exceeds the printable area — enlarge the sheet or choose Fit.';
+
+  @override
+  String get exportPolarityTitle => 'Film polarity';
+
+  @override
+  String get exportButton => 'Export film';
+
+  @override
+  String get exportCancelButton => 'Cancel export';
+
+  @override
+  String get exportCancelling => 'Cancelling export…';
+
+  @override
+  String get exportSuccessTitle => 'Film file created';
+
+  @override
+  String exportPagesCount(int count) {
+    return '$count film pages (one plate per page)';
+  }
+
+  @override
+  String get exportCopyPath => 'Copy path';
+
+  @override
+  String get exportCopiedPath => 'Output path copied';
+
+  @override
+  String get exportNoPlates => 'Separate the artwork first in the plates step.';
+
+  @override
+  String get exportNoEnabledPlates =>
+      'No enabled plates — enable at least one plate.';
+
+  @override
+  String get exportInvalid => 'Invalid specification or path.';
+
+  @override
+  String get exportOutOfMemory => 'Out of memory while exporting.';
+
+  @override
+  String get exportLimit => 'The specification exceeds safety limits.';
+
+  @override
+  String get exportFailed => 'Export failed.';
+
+  @override
+  String get exportPreviewTitle => 'Film page preview';
+
+  @override
+  String get exportPreviewHint =>
+      'Page geometry only — drawn exactly as written to the file.';
+
+  @override
   String get dismiss => 'Dismiss';
 }

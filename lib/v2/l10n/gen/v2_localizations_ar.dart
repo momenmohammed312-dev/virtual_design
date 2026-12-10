@@ -413,5 +413,117 @@ class V2LocalizationsAr extends V2Localizations {
   String get optimizerInvalidThreshold => 'أدخل قيمة رقمية أكبر من صفر.';
 
   @override
+  String get exportTitle => 'تصدير الفيلم';
+
+  @override
+  String get nextExportStep => 'التالي: تصدير الفيلم';
+
+  @override
+  String get exportFileTitle => 'ملف الفيلم الناتج';
+
+  @override
+  String get exportChoosePath => 'اختر مكان الحفظ واسم الملف';
+
+  @override
+  String get exportOutputPathHint => 'لم يتم اختيار ملف بعد';
+
+  @override
+  String get exportSummaryTitle => 'ملخص المطبعة (من خطوة الإعداد)';
+
+  @override
+  String get exportSheetSize => 'مقاس الشيت';
+
+  @override
+  String get exportSheetDpi => 'دقة الإخراج';
+
+  @override
+  String get exportMargin => 'الهامش الآمن';
+
+  @override
+  String get exportDesignArea => 'منطقة التصميم';
+
+  @override
+  String get exportPagesReady => 'صفحات الفيلم الجاهزة (شبلونات مفعّلة)';
+
+  @override
+  String get exportPlacementTitle => 'تموضع العمل الفني';
+
+  @override
+  String get exportPlacementFit => 'ملاءمة لمنطقة الطباعة';
+
+  @override
+  String get exportPlacementFitHint =>
+      'أكبر مقاس داخل الهامش مع الحفاظ على النسبة.';
+
+  @override
+  String get exportPlacementActual => 'حجم فعلي 1:1';
+
+  @override
+  String get exportPlacementActualHint =>
+      'المقاس الفيزيائي الحقيقي من دقة المصدر.';
+
+  @override
+  String get exportSourceDpi => 'دقة المصدر (DPI)';
+
+  @override
+  String get exportSourceDpiInvalid => 'أدخل عدداً صحيحاً بين 72 و1200.';
+
+  @override
+  String get exportActualTooBig =>
+      'الحجم الفعلي أكبر من منطقة الطباعة — كبر الشيت أو اختر الملاءمة.';
+
+  @override
+  String get exportPolarityTitle => 'قطبية الفيلم';
+
+  @override
+  String get exportButton => 'تصدير الفيلم';
+
+  @override
+  String get exportCancelButton => 'إلغاء التصدير';
+
+  @override
+  String get exportCancelling => 'جارٍ إلغاء التصدير…';
+
+  @override
+  String get exportSuccessTitle => 'تم إنشاء ملف الفيلم';
+
+  @override
+  String exportPagesCount(int count) {
+    return '$count صفحة فيلم (شبلونة لكل صفحة)';
+  }
+
+  @override
+  String get exportCopyPath => 'نسخ المسار';
+
+  @override
+  String get exportCopiedPath => 'تم نسخ مسار الملف';
+
+  @override
+  String get exportNoPlates => 'افصل التصميم أولاً من خطوة الشبلونات.';
+
+  @override
+  String get exportNoEnabledPlates =>
+      'لا توجد شبلونات مفعّلة — فعّل شبلونة واحدة على الأقل.';
+
+  @override
+  String get exportInvalid => 'المواصفات أو المسار غير صالح.';
+
+  @override
+  String get exportOutOfMemory => 'نفدت الذاكرة أثناء التصدير.';
+
+  @override
+  String get exportLimit => 'تجاوزت المواصفات حدود الأمان.';
+
+  @override
+  String get exportFailed => 'فشل التصدير.';
+
+  @override
+  String get exportPreviewTitle => 'معاينة صفحة الفيلم';
+
+  @override
+  String get exportPreviewHint =>
+      'هندسة الصفحة فقط — تُرسم كما ستُكتب في الملف.';
+
+  @override
   String get dismiss => 'إغلاق';
 }

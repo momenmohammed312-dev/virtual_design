@@ -475,6 +475,115 @@ final class PrepressMergeSuggestion {
       'coverage: $mergedCoveragePermille‰)';
 }
 
+/// Film polarity of the exported PDF (mirrors `pp::FilmPolarity`).
+///
+/// The canonical masks stay `Ink = 255`; only the native PDF writer flips
+/// them, so this value never reaches separation or mask editing.
+enum PrepressFilmPolarity {
+  /// Ink blocks UV: the writer emits `BlackIs1 = false`.
+  positive,
+
+  /// Inverted film: the writer emits `BlackIs1 = true`.
+  negative,
+}
+
+/// Registration mark shape (mirrors `pp::MarkStyle`).
+enum PrepressMarkStyle {
+  /// Plain crosshair at each corner.
+  cross,
+
+  /// Ring at each corner.
+  circle,
+
+  /// Ring with crosshair through it.
+  crossedCircle,
+}
+
+/// How the artwork is placed inside the printable area of the film page.
+enum PrepressPlacement {
+  /// Aspect-preserving fit centred in the printable area (default).
+  fit,
+
+  /// Physical 1:1 size from [PrepressExportSpec.sourceDpi].
+  actualSize,
+}
+
+/// Flat export spec for [PrepressProject.exportPdf].
+///
+/// Encoded to JSON with the native `spec_json` keys (RESEARCH-002 D-01).
+/// Every field is optional on the native side; this class always sends the
+/// page geometry and lets the core apply its defaults for the rest.
+final class PrepressExportSpec {
+  const PrepressExportSpec({
+    required this.pageWidthMm,
+    required this.pageHeightMm,
+    this.dpi = 300,
+    this.marginMm = 10,
+    this.registrationMarks = true,
+    this.markStyle = PrepressMarkStyle.cross,
+    this.polarity = PrepressFilmPolarity.positive,
+    this.jobId = '',
+    this.placement = PrepressPlacement.fit,
+    this.sourceDpi,
+  });
+
+  /// Film sheet width in millimetres, must be in (0, 2000].
+  final double pageWidthMm;
+
+  /// Film sheet height in millimetres, must be in (0, 2000].
+  final double pageHeightMm;
+
+  /// Output resolution, integer in [72, 1200].
+  final int dpi;
+
+  /// Uniform safe margin in millimetres; marks live inside it.
+  final double marginMm;
+
+  final bool registrationMarks;
+
+  final PrepressMarkStyle markStyle;
+
+  final PrepressFilmPolarity polarity;
+
+  /// Job label printed in the film header; empty falls back to the source
+  /// file stem inside the core.
+  final String jobId;
+
+  final PrepressPlacement placement;
+
+  /// Pixels per inch of the source masks for [PrepressPlacement.actualSize];
+  /// null falls back to [dpi].
+  final int? sourceDpi;
+
+  /// Native `spec_json` payload (flat object, string enums).
+  Map<String, Object?> toJson() {
+    return <String, Object?>{
+      'page_width_mm': pageWidthMm,
+      'page_height_mm': pageHeightMm,
+      'dpi': dpi,
+      'margin_mm': marginMm,
+      'registration_marks': registrationMarks,
+      'mark_style': switch (markStyle) {
+        PrepressMarkStyle.cross => 'cross',
+        PrepressMarkStyle.circle => 'circle',
+        PrepressMarkStyle.crossedCircle => 'crossed_circle',
+      },
+      'polarity': polarity == PrepressFilmPolarity.negative
+          ? 'negative'
+          : 'positive',
+      if (jobId.isNotEmpty) 'job_id': jobId,
+      'placement':
+          placement == PrepressPlacement.actualSize ? 'actual_size' : 'fit',
+      if (sourceDpi != null) 'source_dpi': sourceDpi,
+    };
+  }
+
+  @override
+  String toString() => 'PrepressExportSpec(${pageWidthMm}x$pageHeightMm mm, '
+      'dpi: $dpi, margin: $marginMm, marks: $registrationMarks, '
+      'polarity: ${polarity.name}, placement: ${placement.name})';
+}
+
 /// Owns a `PPEngineHandle`.
 ///
 /// Destroy every project created from this engine before calling [dispose].
@@ -652,6 +761,53 @@ final class PrepressProject {
       malloc.free(params);
     }
     return plates;
+  }
+
+  /// Writes one film PDF with one 1-bit DeviceGray page per enabled plate.
+  ///
+  /// [spec] is encoded as the flat `spec_json` object documented in
+  /// `prepress_c_api.h`. Throws [PrepressCoreException] when the project has
+  /// no plates, no enabled plate, or the spec is out of range.
+  ///
+  /// [progress] may be invoked from a native worker thread, so a
+  /// `NativeCallable.listener` is required when the caller needs UI updates.
+  /// [outJobSlot] lets another isolate cancel the job: native writes the job
+  /// handle into that slot as soon as work starts. The caller owns the slot
+  /// and must keep it alive for the whole call.
+  void exportPdf(
+    String outPdfPath, {
+    required PrepressExportSpec spec,
+    PrepressProgressFn? progress,
+    ffi.Pointer<PrepressJobHandle>? outJobSlot,
+  }) {
+    _ensureAlive();
+
+    final outPath = outPdfPath.toNativeUtf8();
+    final specJson = jsonEncode(spec.toJson()).toNativeUtf8();
+    final ownSlot = outJobSlot == null ? calloc<PrepressJobHandle>() : null;
+    final slot = outJobSlot ?? ownSlot!;
+    try {
+      if (outJobSlot == null) {
+        slot.value = ffi.nullptr;
+      }
+      final status = _core._bindings.pp_project_export_pdf(
+        _handle,
+        outPath.cast<ffi.Char>(),
+        specJson.cast<ffi.Char>(),
+        progress ?? ffi.nullptr,
+        ffi.nullptr,
+        slot,
+      );
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_export_pdf', status.value);
+      }
+    } finally {
+      if (ownSlot != null) {
+        calloc.free(ownSlot);
+      }
+      malloc.free(outPath);
+      malloc.free(specJson);
+    }
   }
 
   /// Number of plates produced by the last separation (0 before separating).

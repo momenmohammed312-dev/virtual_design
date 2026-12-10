@@ -849,6 +849,216 @@ abstract class V2Localizations {
   /// **'أدخل قيمة رقمية أكبر من صفر.'**
   String get optimizerInvalidThreshold;
 
+  /// No description provided for @exportTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تصدير الفيلم'**
+  String get exportTitle;
+
+  /// No description provided for @nextExportStep.
+  ///
+  /// In ar, this message translates to:
+  /// **'التالي: تصدير الفيلم'**
+  String get nextExportStep;
+
+  /// No description provided for @exportFileTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'ملف الفيلم الناتج'**
+  String get exportFileTitle;
+
+  /// No description provided for @exportChoosePath.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختر مكان الحفظ واسم الملف'**
+  String get exportChoosePath;
+
+  /// No description provided for @exportOutputPathHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'لم يتم اختيار ملف بعد'**
+  String get exportOutputPathHint;
+
+  /// No description provided for @exportSummaryTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'ملخص المطبعة (من خطوة الإعداد)'**
+  String get exportSummaryTitle;
+
+  /// No description provided for @exportSheetSize.
+  ///
+  /// In ar, this message translates to:
+  /// **'مقاس الشيت'**
+  String get exportSheetSize;
+
+  /// No description provided for @exportSheetDpi.
+  ///
+  /// In ar, this message translates to:
+  /// **'دقة الإخراج'**
+  String get exportSheetDpi;
+
+  /// No description provided for @exportMargin.
+  ///
+  /// In ar, this message translates to:
+  /// **'الهامش الآمن'**
+  String get exportMargin;
+
+  /// No description provided for @exportDesignArea.
+  ///
+  /// In ar, this message translates to:
+  /// **'منطقة التصميم'**
+  String get exportDesignArea;
+
+  /// No description provided for @exportPagesReady.
+  ///
+  /// In ar, this message translates to:
+  /// **'صفحات الفيلم الجاهزة (شبلونات مفعّلة)'**
+  String get exportPagesReady;
+
+  /// No description provided for @exportPlacementTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تموضع العمل الفني'**
+  String get exportPlacementTitle;
+
+  /// No description provided for @exportPlacementFit.
+  ///
+  /// In ar, this message translates to:
+  /// **'ملاءمة لمنطقة الطباعة'**
+  String get exportPlacementFit;
+
+  /// No description provided for @exportPlacementFitHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'أكبر مقاس داخل الهامش مع الحفاظ على النسبة.'**
+  String get exportPlacementFitHint;
+
+  /// No description provided for @exportPlacementActual.
+  ///
+  /// In ar, this message translates to:
+  /// **'حجم فعلي 1:1'**
+  String get exportPlacementActual;
+
+  /// No description provided for @exportPlacementActualHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'المقاس الفيزيائي الحقيقي من دقة المصدر.'**
+  String get exportPlacementActualHint;
+
+  /// No description provided for @exportSourceDpi.
+  ///
+  /// In ar, this message translates to:
+  /// **'دقة المصدر (DPI)'**
+  String get exportSourceDpi;
+
+  /// No description provided for @exportSourceDpiInvalid.
+  ///
+  /// In ar, this message translates to:
+  /// **'أدخل عدداً صحيحاً بين 72 و1200.'**
+  String get exportSourceDpiInvalid;
+
+  /// No description provided for @exportActualTooBig.
+  ///
+  /// In ar, this message translates to:
+  /// **'الحجم الفعلي أكبر من منطقة الطباعة — كبر الشيت أو اختر الملاءمة.'**
+  String get exportActualTooBig;
+
+  /// No description provided for @exportPolarityTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'قطبية الفيلم'**
+  String get exportPolarityTitle;
+
+  /// No description provided for @exportButton.
+  ///
+  /// In ar, this message translates to:
+  /// **'تصدير الفيلم'**
+  String get exportButton;
+
+  /// No description provided for @exportCancelButton.
+  ///
+  /// In ar, this message translates to:
+  /// **'إلغاء التصدير'**
+  String get exportCancelButton;
+
+  /// No description provided for @exportCancelling.
+  ///
+  /// In ar, this message translates to:
+  /// **'جارٍ إلغاء التصدير…'**
+  String get exportCancelling;
+
+  /// No description provided for @exportSuccessTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم إنشاء ملف الفيلم'**
+  String get exportSuccessTitle;
+
+  /// No description provided for @exportPagesCount.
+  ///
+  /// In ar, this message translates to:
+  /// **'{count} صفحة فيلم (شبلونة لكل صفحة)'**
+  String exportPagesCount(int count);
+
+  /// No description provided for @exportCopyPath.
+  ///
+  /// In ar, this message translates to:
+  /// **'نسخ المسار'**
+  String get exportCopyPath;
+
+  /// No description provided for @exportCopiedPath.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم نسخ مسار الملف'**
+  String get exportCopiedPath;
+
+  /// No description provided for @exportNoPlates.
+  ///
+  /// In ar, this message translates to:
+  /// **'افصل التصميم أولاً من خطوة الشبلونات.'**
+  String get exportNoPlates;
+
+  /// No description provided for @exportNoEnabledPlates.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد شبلونات مفعّلة — فعّل شبلونة واحدة على الأقل.'**
+  String get exportNoEnabledPlates;
+
+  /// No description provided for @exportInvalid.
+  ///
+  /// In ar, this message translates to:
+  /// **'المواصفات أو المسار غير صالح.'**
+  String get exportInvalid;
+
+  /// No description provided for @exportOutOfMemory.
+  ///
+  /// In ar, this message translates to:
+  /// **'نفدت الذاكرة أثناء التصدير.'**
+  String get exportOutOfMemory;
+
+  /// No description provided for @exportLimit.
+  ///
+  /// In ar, this message translates to:
+  /// **'تجاوزت المواصفات حدود الأمان.'**
+  String get exportLimit;
+
+  /// No description provided for @exportFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'فشل التصدير.'**
+  String get exportFailed;
+
+  /// No description provided for @exportPreviewTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'معاينة صفحة الفيلم'**
+  String get exportPreviewTitle;
+
+  /// No description provided for @exportPreviewHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'هندسة الصفحة فقط — تُرسم كما ستُكتب في الملف.'**
+  String get exportPreviewHint;
+
   /// No description provided for @dismiss.
   ///
   /// In ar, this message translates to:

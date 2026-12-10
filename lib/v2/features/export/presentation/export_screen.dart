@@ -1,0 +1,786 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/app_locale.dart';
+import '../../../core/format.dart';
+import '../../../core/l10n_ext.dart';
+import '../../../l10n/gen/v2_localizations.dart';
+import '../../artwork/application/artwork_notifier.dart';
+import '../../job_setup/application/job_setup_notifier.dart';
+import '../../job_setup/domain/job_setup.dart' as job_domain;
+import '../../job_setup/presentation/widgets/step_rail.dart';
+import '../../plates/application/plates_notifier.dart';
+import '../application/export_notifier.dart';
+import '../application/export_path_picker.dart';
+import '../domain/export_film.dart';
+import 'widgets/film_page_preview.dart';
+
+/// Step 6 of the M1 workflow rail ("export"): write the film PDF.
+///
+/// The press template (sheet, DPI, margin) is read-only here and comes from
+/// step 1; this screen only chooses the output file, the placement, and the
+/// polarity/marks overrides applied at export time (RESEARCH-003).
+class ExportScreen extends ConsumerStatefulWidget {
+  const ExportScreen({super.key});
+
+  @override
+  ConsumerState<ExportScreen> createState() => _ExportScreenState();
+}
+
+class _ExportScreenState extends ConsumerState<ExportScreen> {
+  String? _outputPath;
+  bool _sourceDpiInvalid = false;
+  late final TextEditingController _sourceDpiController;
+
+  @override
+  void initState() {
+    super.initState();
+    _sourceDpiController = TextEditingController(
+      text: '${ref.read(exportProvider).sourceDpi}',
+    );
+  }
+
+  @override
+  void dispose() {
+    _sourceDpiController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickSavePath() async {
+    final l10n = context.l10n;
+    final setup = ref.read(jobSetupProvider);
+    final plates = ref.read(platesProvider);
+    final suggested = suggestedExportFileName(
+      jobName: setup.jobName,
+      sourcePath: plates.sourcePath,
+    );
+    final path = await ref.read(exportPathPickerProvider).pickSavePath(
+          dialogTitle: l10n.exportChoosePath,
+          suggestedFileName: suggested,
+        );
+    if (!mounted || path == null) {
+      return;
+    }
+    setState(() => _outputPath = path);
+    ref.read(exportProvider.notifier).clearResult();
+  }
+
+  void _onSourceDpiChanged(String raw) {
+    final parsed = parseDecimal(raw.trim());
+    final valid = parsed != null &&
+        parsed == parsed.roundToDouble() &&
+        parsed >= ExportNotifier.minSourceDpi &&
+        parsed <= ExportNotifier.maxSourceDpi;
+    setState(() => _sourceDpiInvalid = !valid);
+    if (valid) {
+      ref.read(exportProvider.notifier).setSourceDpi(parsed.round());
+    }
+  }
+
+  /// Mirrors the native placement maths for the preview only; the core
+  /// recomputes and re-validates, so a drift here can never write a wrong
+  /// page — at worst the preview clips.
+  ({double x, double y, double w, double h, bool tooBig}) _placementRect({
+    required job_domain.JobSetup setup,
+    required ExportState state,
+    required int artWidthPx,
+    required int artHeightPx,
+  }) {
+    final printableW = setup.designWidthMm;
+    final printableH = setup.designHeightMm;
+    final margin = setup.marginMm;
+    if (state.placement == ExportPlacement.actualSize) {
+      final wMm = artWidthPx * 25.4 / state.sourceDpi;
+      final hMm = artHeightPx * 25.4 / state.sourceDpi;
+      final tooBig = wMm > printableW || hMm > printableH;
+      final w = math.min(wMm, printableW);
+      final h = math.min(hMm, printableH);
+      return (
+        x: margin + (printableW - w) / 2,
+        y: margin + (printableH - h) / 2,
+        w: w,
+        h: h,
+        tooBig: tooBig,
+      );
+    }
+    final aspect = artWidthPx / artHeightPx;
+    var w = printableW;
+    var h = w / aspect;
+    if (h > printableH) {
+      h = printableH;
+      w = h * aspect;
+    }
+    return (
+      x: margin + (printableW - w) / 2,
+      y: margin + (printableH - h) / 2,
+      w: w,
+      h: h,
+      tooBig: false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final setup = ref.watch(jobSetupProvider);
+    final platesState = ref.watch(platesProvider);
+    final state = ref.watch(exportProvider);
+    final artwork = ref.watch(artworkProvider).value;
+
+    final enabledCount =
+        platesState.plates.where((plate) => plate.enabled).length;
+    final artWidthPx = artwork?.width ?? 800;
+    final artHeightPx = artwork?.height ?? 600;
+    final rect = _placementRect(
+      setup: setup,
+      state: state,
+      artWidthPx: artWidthPx,
+      artHeightPx: artHeightPx,
+    );
+    final canExport = !state.busy &&
+        _outputPath != null &&
+        enabledCount > 0 &&
+        !_sourceDpiInvalid &&
+        !rect.tooBig;
+
+    final scene = FilmPageScene(
+      sheetWidthMm: setup.sheetWidthMm,
+      sheetHeightMm: setup.sheetHeightMm,
+      marginMm: setup.marginMm,
+      artworkXmm: rect.x,
+      artworkYmm: rect.y,
+      artworkWidthMm: rect.w,
+      artworkHeightMm: rect.h,
+      showMarks: state.effectiveRegistrationMarks(setup),
+    );
+
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: 64,
+        titleSpacing: 16,
+        title: Text(
+          l10n.exportTitle,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () => ref.read(appLocaleProvider.notifier).toggle(),
+            icon: const Icon(Icons.translate, size: 18),
+            label: Text(l10n.switchLanguage),
+          ),
+          const SizedBox(width: 16),
+        ],
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(48),
+          child: StepRail(activeIndex: 5),
+        ),
+      ),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final controls = _controls(
+              context,
+              setup: setup,
+              state: state,
+              enabledCount: enabledCount,
+              hasPlates: platesState.hasPlates,
+              canExport: canExport,
+              rectTooBig: rect.tooBig,
+            );
+            final preview = _preview(context, scene);
+
+            if (constraints.maxWidth >= 1100) {
+              return Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(24, 20, 24, 24),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: 460,
+                      child: SingleChildScrollView(child: controls),
+                    ),
+                    const SizedBox(width: 20),
+                    Expanded(child: preview),
+                  ],
+                ),
+              );
+            }
+
+            return SingleChildScrollView(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  controls,
+                  const SizedBox(height: 16),
+                  preview,
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _controls(
+    BuildContext context, {
+    required job_domain.JobSetup setup,
+    required ExportState state,
+    required int enabledCount,
+    required bool hasPlates,
+    required bool canExport,
+    required bool rectTooBig,
+  }) {
+    final l10n = context.l10n;
+    final notifier = ref.read(exportProvider.notifier);
+    final effectivePolarity = state.effectivePolarity(setup);
+    final effectiveMarks = state.effectiveRegistrationMarks(setup);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (state.error != null) ...[
+          _ErrorBanner(
+            headline: _errorHeadline(l10n, state.errorCode),
+            details: state.error!,
+            onDismiss: notifier.clearError,
+          ),
+          const SizedBox(height: 16),
+        ],
+        _SectionCard(
+          title: l10n.exportFileTitle,
+          icon: Icons.save_alt_outlined,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _outputPath ?? l10n.exportOutputPathHint,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: _outputPath == null
+                      ? Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: Theme.of(context).colorScheme.outline,
+                          )
+                      : null,
+                ),
+              ),
+              const SizedBox(width: 12),
+              FilledButton.tonalIcon(
+                onPressed: state.busy ? null : _pickSavePath,
+                icon: const Icon(Icons.folder_open_outlined, size: 18),
+                label: Text(l10n.exportChoosePath),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _SectionCard(
+          title: l10n.exportSummaryTitle,
+          icon: Icons.summarize_outlined,
+          child: Column(
+            children: [
+              _SummaryRow(
+                label: l10n.exportSheetSize,
+                value: '${formatMm(setup.sheetWidthMm)} × '
+                    '${formatMm(setup.sheetHeightMm)} mm',
+              ),
+              _SummaryRow(
+                label: l10n.exportSheetDpi,
+                value: '${setup.dpi}',
+              ),
+              _SummaryRow(
+                label: l10n.exportMargin,
+                value: '${formatMm(setup.marginMm)} mm',
+              ),
+              _SummaryRow(
+                label: l10n.exportDesignArea,
+                value: '${formatMm(setup.designWidthMm)} × '
+                    '${formatMm(setup.designHeightMm)} mm',
+              ),
+              _SummaryRow(
+                label: l10n.exportPagesReady,
+                value: '$enabledCount',
+                last: true,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _SectionCard(
+          title: l10n.exportPlacementTitle,
+          icon: Icons.fullscreen_outlined,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _PlacementTile(
+                selected: state.placement == ExportPlacement.fit,
+                title: l10n.exportPlacementFit,
+                hint: l10n.exportPlacementFitHint,
+                onTap: state.busy
+                    ? null
+                    : () => notifier.setPlacement(ExportPlacement.fit),
+              ),
+              const SizedBox(height: 8),
+              _PlacementTile(
+                selected: state.placement == ExportPlacement.actualSize,
+                title: l10n.exportPlacementActual,
+                hint: l10n.exportPlacementActualHint,
+                onTap: state.busy
+                    ? null
+                    : () => notifier.setPlacement(ExportPlacement.actualSize),
+              ),
+              if (state.placement == ExportPlacement.actualSize) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _sourceDpiController,
+                  enabled: !state.busy,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: l10n.exportSourceDpi,
+                    errorText:
+                        _sourceDpiInvalid ? l10n.exportSourceDpiInvalid : null,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: _onSourceDpiChanged,
+                ),
+                if (rectTooBig) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_outlined,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          l10n.exportActualTooBig,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _SectionCard(
+          title: l10n.exportPolarityTitle,
+          icon: Icons.contrast_outlined,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SegmentedButton<job_domain.FilmPolarity>(
+                segments: [
+                  ButtonSegment(
+                    value: job_domain.FilmPolarity.positive,
+                    label: Text(l10n.polarityPositive),
+                  ),
+                  ButtonSegment(
+                    value: job_domain.FilmPolarity.negative,
+                    label: Text(l10n.polarityNegative),
+                  ),
+                ],
+                selected: <job_domain.FilmPolarity>{effectivePolarity},
+                onSelectionChanged: state.busy
+                    ? null
+                    : (selection) => notifier.setPolarity(selection.first),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                effectivePolarity == job_domain.FilmPolarity.positive
+                    ? l10n.polarityPositiveHint
+                    : l10n.polarityNegativeHint,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.registrationMarksLabel),
+                subtitle: Text(effectiveMarks ? l10n.marksOn : l10n.marksOff),
+                value: effectiveMarks,
+                onChanged: state.busy
+                    ? null
+                    : notifier.setRegistrationMarks,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (!hasPlates)
+          _GuardHint(text: l10n.exportNoPlates)
+        else if (enabledCount == 0)
+          _GuardHint(text: l10n.exportNoEnabledPlates),
+        FilledButton.icon(
+          onPressed: canExport ? () => notifier.exportTo(_outputPath!) : null,
+          icon: const Icon(Icons.picture_as_pdf_outlined),
+          label: Text(l10n.exportButton),
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+          ),
+        ),
+        if (state.busy) ...[
+          const SizedBox(height: 16),
+          LinearProgressIndicator(value: state.progress),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Text(
+                state.cancelling
+                    ? l10n.exportCancelling
+                    : '${((state.progress ?? 0) * 100).round()}%',
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: state.cancelling ? null : notifier.cancel,
+                child: Text(l10n.exportCancelButton),
+              ),
+            ],
+          ),
+        ],
+        if (!state.busy && state.resultPath != null) ...[
+          const SizedBox(height: 16),
+          _SuccessCard(
+            path: state.resultPath!,
+            pages: state.resultPages,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _preview(BuildContext context, FilmPageScene scene) {
+    final l10n = context.l10n;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.exportPreviewTitle,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              l10n.exportPreviewHint,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: 16),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: FilmPagePreview(scene: scene),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _errorHeadline(V2Localizations l10n, ExportFailureCode? code) {
+    return switch (code) {
+      ExportFailureCode.invalidArgument => l10n.exportInvalid,
+      ExportFailureCode.outOfMemory => l10n.exportOutOfMemory,
+      ExportFailureCode.limitExceeded => l10n.exportLimit,
+      _ => l10n.exportFailed,
+    };
+  }
+}
+
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({
+    required this.title,
+    required this.icon,
+    required this.child,
+  });
+
+  final String title;
+  final IconData icon;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 20),
+                const SizedBox(width: 8),
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            child,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryRow extends StatelessWidget {
+  const _SummaryRow({
+    required this.label,
+    required this.value,
+    this.last = false,
+  });
+
+  final String label;
+  final String value;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: last ? 0 : 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+            ),
+          ),
+          Text(
+            value,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlacementTile extends StatelessWidget {
+  const _PlacementTile({
+    required this.selected,
+    required this.title,
+    required this.hint,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final String title;
+  final String hint;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? scheme.primary : scheme.outlineVariant,
+            width: selected ? 2 : 1,
+          ),
+          color: selected ? scheme.primaryContainer.withValues(alpha: 0.35) : null,
+        ),
+        child: Row(
+          children: [
+            Icon(
+              selected
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+              color: selected ? scheme.primary : scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                  Text(
+                    hint,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GuardHint extends StatelessWidget {
+  const _GuardHint({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          Icon(Icons.info_outline, size: 18, color: scheme.error),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text, style: TextStyle(color: scheme.error)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({
+    required this.headline,
+    required this.details,
+    required this.onDismiss,
+  });
+
+  final String headline;
+  final String details;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 4, 10),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline, color: scheme.onErrorContainer),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  headline,
+                  style: TextStyle(
+                    color: scheme.onErrorContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                SelectableText(
+                  details,
+                  style: TextStyle(
+                    color: scheme.onErrorContainer,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: onDismiss,
+            icon: Icon(Icons.close, color: scheme.onErrorContainer),
+            tooltip: context.l10n.dismiss,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SuccessCard extends ConsumerWidget {
+  const _SuccessCard({required this.path, required this.pages});
+
+  final String path;
+  final int? pages;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      color: scheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.check_circle_outline, color: scheme.primary),
+                const SizedBox(width: 8),
+                Text(
+                  l10n.exportSuccessTitle,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SelectableText(path),
+            if (pages != null) ...[
+              const SizedBox(height: 4),
+              Text(l10n.exportPagesCount(pages!)),
+            ],
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: path));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(l10n.exportCopiedPath)),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.copy_outlined, size: 18),
+                label: Text(l10n.exportCopyPath),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/app_locale.dart';
 import '../../../core/format.dart';
 import '../../../core/l10n_ext.dart';
+import '../../export/presentation/export_screen.dart';
 import '../../job_setup/presentation/widgets/step_rail.dart';
 import '../application/plates_notifier.dart';
 import '../domain/plate.dart';
@@ -207,6 +208,18 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
           onSplit: () => ref.read(platesProvider.notifier).splitLastMerge(),
         ),
       ],
+      const SizedBox(height: 16),
+      FilledButton.icon(
+        onPressed: state.busy
+            ? null
+            : () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ExportScreen(),
+                  ),
+                ),
+        icon: const Icon(Icons.picture_as_pdf_outlined),
+        label: Text(context.l10n.nextExportStep),
+      ),
     ];
   }
 
