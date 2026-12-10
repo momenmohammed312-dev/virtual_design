@@ -7,10 +7,13 @@
 #include "mask/plate_store.h"
 #include "separation/screen_optimizer.h"
 #include "separation/separation_engine.h"
+#include "pdf/libharu_writer.h"
+#include "pdf/pdf_writer.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <memory>
@@ -33,6 +36,8 @@ constexpr int32_t kStageSeparateLab = 3;
 constexpr int32_t kStageSeparateCluster = 4;
 constexpr int32_t kStageSeparatePlates = 5;
 constexpr int32_t kStageOptimize = 6;
+constexpr int32_t kStageExportPrepare = 7;
+constexpr int32_t kStageExportWrite = 8;
 
 constexpr float kMinLpi = 10.0F;
 constexpr float kMaxLpi = 300.0F;
@@ -193,6 +198,478 @@ pp::ImageBuffer build_plate_proxy(const pp::PlateStore& store, size_t plate,
         }
     }
     return out;
+}
+
+/**
+ * Flat-object spec for pp_project_export_pdf (RESEARCH-002, D-01).
+ *
+ * Hand-rolled because the M1 schema is tiny and fixed (numbers, booleans,
+ * strings). Avoiding a JSON dependency keeps the vcpkg manifest unchanged.
+ * Unknown keys are ignored for forward compatibility; a known key with the
+ * wrong type or an out-of-range value fails the export rather than being
+ * silently dropped. Nested objects/arrays are deliberately unsupported.
+ */
+struct ExportSpec {
+    pp::PrintSpec print{};
+    pp::FilmPolarity polarity = pp::FilmPolarity::positive;
+    std::string job_id;
+    bool actual_size = false;
+    /** Source pixels-per-inch for actual-size placement; 0 = print.dpi. */
+    uint32_t source_dpi = 0;
+};
+
+enum class SpecValueType { null_value, boolean, number, text };
+
+struct SpecValue {
+    SpecValueType type = SpecValueType::null_value;
+    bool boolean = false;
+    double number = 0.0;
+    std::string text;
+};
+
+struct SpecParser {
+    std::string_view input;
+    size_t pos = 0;
+
+    void skip_ws() noexcept {
+        while (pos < input.size() &&
+               (input[pos] == ' ' || input[pos] == '\t' || input[pos] == '\r' ||
+                input[pos] == '\n')) {
+            ++pos;
+        }
+    }
+
+    [[nodiscard]] bool at_end() noexcept {
+        skip_ws();
+        return pos >= input.size();
+    }
+
+    bool consume(char expected) noexcept {
+        skip_ws();
+        if (pos < input.size() && input[pos] == expected) {
+            ++pos;
+            return true;
+        }
+        return false;
+    }
+
+    bool parse_hex4(uint32_t& value) noexcept {
+        if (pos + 4U > input.size()) {
+            return false;
+        }
+        value = 0;
+        for (uint32_t i = 0; i < 4U; ++i) {
+            const char c = input[pos + i];
+            value <<= 4U;
+            if (c >= '0' && c <= '9') {
+                value += static_cast<uint32_t>(c - '0');
+            } else if (c >= 'a' && c <= 'f') {
+                value += static_cast<uint32_t>(c - 'a' + 10);
+            } else if (c >= 'A' && c <= 'F') {
+                value += static_cast<uint32_t>(c - 'A' + 10);
+            } else {
+                return false;
+            }
+        }
+        pos += 4U;
+        return true;
+    }
+
+    static void append_utf8(std::string& out, uint32_t codepoint) {
+        if (codepoint < 0x80U) {
+            out.push_back(static_cast<char>(codepoint));
+        } else if (codepoint < 0x800U) {
+            out.push_back(static_cast<char>(0xC0U | (codepoint >> 6U)));
+            out.push_back(static_cast<char>(0x80U | (codepoint & 0x3FU)));
+        } else if (codepoint < 0x10000U) {
+            out.push_back(static_cast<char>(0xE0U | (codepoint >> 12U)));
+            out.push_back(static_cast<char>(0x80U | ((codepoint >> 6U) & 0x3FU)));
+            out.push_back(static_cast<char>(0x80U | (codepoint & 0x3FU)));
+        } else {
+            out.push_back(static_cast<char>(0xF0U | (codepoint >> 18U)));
+            out.push_back(static_cast<char>(0x80U | ((codepoint >> 12U) & 0x3FU)));
+            out.push_back(static_cast<char>(0x80U | ((codepoint >> 6U) & 0x3FU)));
+            out.push_back(static_cast<char>(0x80U | (codepoint & 0x3FU)));
+        }
+    }
+
+    bool parse_string(std::string& out) {
+        if (!consume('"')) {
+            return false;
+        }
+        out.clear();
+        while (pos < input.size()) {
+            const char c = input[pos++];
+            if (c == '"') {
+                return true;
+            }
+            if (c == '\\') {
+                if (pos >= input.size()) {
+                    return false;
+                }
+                const char escaped = input[pos++];
+                switch (escaped) {
+                    case '"':
+                        out.push_back('"');
+                        break;
+                    case '\\':
+                        out.push_back('\\');
+                        break;
+                    case '/':
+                        out.push_back('/');
+                        break;
+                    case 'b':
+                        out.push_back('\b');
+                        break;
+                    case 'f':
+                        out.push_back('\f');
+                        break;
+                    case 'n':
+                        out.push_back('\n');
+                        break;
+                    case 'r':
+                        out.push_back('\r');
+                        break;
+                    case 't':
+                        out.push_back('\t');
+                        break;
+                    case 'u': {
+                        uint32_t codepoint = 0;
+                        if (!parse_hex4(codepoint)) {
+                            return false;
+                        }
+                        if (codepoint >= 0xD800U && codepoint <= 0xDBFFU &&
+                            pos + 1U < input.size() && input[pos] == '\\' &&
+                            input[pos + 1U] == 'u') {
+                            pos += 2U;
+                            uint32_t low = 0;
+                            if (!parse_hex4(low)) {
+                                return false;
+                            }
+                            if (low >= 0xDC00U && low <= 0xDFFFU) {
+                                codepoint = 0x10000U +
+                                            ((codepoint - 0xD800U) << 10U) +
+                                            (low - 0xDC00U);
+                            } else {
+                                append_utf8(out, 0xFFFDU);
+                                codepoint = low;
+                            }
+                        }
+                        append_utf8(out, codepoint);
+                        break;
+                    }
+                    default:
+                        return false;
+                }
+                continue;
+            }
+            if (static_cast<unsigned char>(c) < 0x20U) {
+                return false;
+            }
+            out.push_back(c);
+        }
+        return false;
+    }
+
+    bool parse_number(double& out) {
+        const size_t start = pos;
+        if (pos < input.size() && input[pos] == '-') {
+            ++pos;
+        }
+        size_t digits = 0;
+        while (pos < input.size() && input[pos] >= '0' && input[pos] <= '9') {
+            ++pos;
+            ++digits;
+        }
+        if (digits == 0) {
+            return false;
+        }
+        if (pos < input.size() && input[pos] == '.') {
+            ++pos;
+            size_t fraction_digits = 0;
+            while (pos < input.size() && input[pos] >= '0' && input[pos] <= '9') {
+                ++pos;
+                ++fraction_digits;
+            }
+            if (fraction_digits == 0) {
+                return false;
+            }
+        }
+        if (pos < input.size() && (input[pos] == 'e' || input[pos] == 'E')) {
+            ++pos;
+            if (pos < input.size() && (input[pos] == '+' || input[pos] == '-')) {
+                ++pos;
+            }
+            size_t exponent_digits = 0;
+            while (pos < input.size() && input[pos] >= '0' && input[pos] <= '9') {
+                ++pos;
+                ++exponent_digits;
+            }
+            if (exponent_digits == 0) {
+                return false;
+            }
+        }
+        const std::string token(input.substr(start, pos - start));
+        char* end = nullptr;
+        out = std::strtod(token.c_str(), &end);
+        return end != nullptr && *end == '\0' && std::isfinite(out);
+    }
+
+    bool consume_literal(std::string_view word) noexcept {
+        if (input.substr(pos, word.size()) != word) {
+            return false;
+        }
+        pos += word.size();
+        return true;
+    }
+
+    bool parse_value(SpecValue& value) {
+        skip_ws();
+        if (pos >= input.size()) {
+            return false;
+        }
+        const char c = input[pos];
+        if (c == '"') {
+            value.type = SpecValueType::text;
+            return parse_string(value.text);
+        }
+        if (c == 't') {
+            if (!consume_literal("true")) {
+                return false;
+            }
+            value.type = SpecValueType::boolean;
+            value.boolean = true;
+            return true;
+        }
+        if (c == 'f') {
+            if (!consume_literal("false")) {
+                return false;
+            }
+            value.type = SpecValueType::boolean;
+            value.boolean = false;
+            return true;
+        }
+        if (c == 'n') {
+            if (!consume_literal("null")) {
+                return false;
+            }
+            value.type = SpecValueType::null_value;
+            return true;
+        }
+        if (c == '-' || (c >= '0' && c <= '9')) {
+            value.type = SpecValueType::number;
+            return parse_number(value.number);
+        }
+        return false;
+    }
+
+    bool parse_object(std::vector<std::pair<std::string, SpecValue>>& fields) {
+        if (!consume('{')) {
+            return false;
+        }
+        if (consume('}')) {
+            return true;
+        }
+        while (true) {
+            std::string key;
+            if (!parse_string(key)) {
+                return false;
+            }
+            if (!consume(':')) {
+                return false;
+            }
+            SpecValue value;
+            if (!parse_value(value)) {
+                return false;
+            }
+            fields.emplace_back(std::move(key), std::move(value));
+            if (consume(',')) {
+                continue;
+            }
+            return consume('}');
+        }
+    }
+};
+
+const SpecValue* find_spec_field(
+    const std::vector<std::pair<std::string, SpecValue>>& fields,
+    const char* key) noexcept {
+    for (size_t i = 0; i < fields.size(); ++i) {
+        if (fields[i].first == key) {
+            return &fields[i].second;
+        }
+    }
+    return nullptr;
+}
+
+bool spec_value_as_uint32(const SpecValue& value, uint32_t min_value,
+                          uint32_t max_value, uint32_t& out) noexcept {
+    if (value.type != SpecValueType::number || !std::isfinite(value.number)) {
+        return false;
+    }
+    const double rounded = std::round(value.number);
+    if (std::fabs(value.number - rounded) > 1e-9 ||
+        rounded < static_cast<double>(min_value) ||
+        rounded > static_cast<double>(max_value)) {
+        return false;
+    }
+    out = static_cast<uint32_t>(rounded);
+    return true;
+}
+
+PPStatus parse_export_spec(const char* spec_json, ExportSpec& spec) {
+    std::string_view text(spec_json);
+    while (!text.empty() &&
+           (text.front() == ' ' || text.front() == '\t' || text.front() == '\r' ||
+            text.front() == '\n')) {
+        text.remove_prefix(1);
+    }
+    while (!text.empty() &&
+           (text.back() == ' ' || text.back() == '\t' || text.back() == '\r' ||
+            text.back() == '\n')) {
+        text.remove_suffix(1);
+    }
+    if (text.empty()) {
+        return PP_OK;
+    }
+
+    SpecParser parser{text, 0};
+    std::vector<std::pair<std::string, SpecValue>> fields;
+    if (!parser.parse_object(fields) || !parser.at_end()) {
+        return pp::fail(PP_ERR_INVALID_ARG,
+                        "pp_project_export_pdf: spec_json must be a flat JSON object");
+    }
+
+    const auto number_field = [&fields](const char* key,
+                                        double& out) -> bool {
+        const SpecValue* value = find_spec_field(fields, key);
+        if (value == nullptr) {
+            return true;
+        }
+        if (value->type != SpecValueType::number) {
+            return false;
+        }
+        out = value->number;
+        return true;
+    };
+
+    double page_width_mm = spec.print.page_width_mm;
+    double page_height_mm = spec.print.page_height_mm;
+    double margin_mm = spec.print.margin_mm;
+    if (!number_field("page_width_mm", page_width_mm) ||
+        !std::isfinite(page_width_mm) || page_width_mm <= 0.0 ||
+        page_width_mm > pp::kMaxPageDimensionMm) {
+        return pp::fail(PP_ERR_INVALID_ARG,
+                        "pp_project_export_pdf: page_width_mm must be in (0, 2000]");
+    }
+    if (!number_field("page_height_mm", page_height_mm) ||
+        !std::isfinite(page_height_mm) || page_height_mm <= 0.0 ||
+        page_height_mm > pp::kMaxPageDimensionMm) {
+        return pp::fail(PP_ERR_INVALID_ARG,
+                        "pp_project_export_pdf: page_height_mm must be in (0, 2000]");
+    }
+    if (!number_field("margin_mm", margin_mm) || !std::isfinite(margin_mm) ||
+        margin_mm < 0.0) {
+        return pp::fail(PP_ERR_INVALID_ARG,
+                        "pp_project_export_pdf: margin_mm must be >= 0");
+    }
+    spec.print.page_width_mm = page_width_mm;
+    spec.print.page_height_mm = page_height_mm;
+    spec.print.margin_mm = margin_mm;
+
+    const SpecValue* dpi_value = find_spec_field(fields, "dpi");
+    if (dpi_value != nullptr) {
+        uint32_t dpi = 0;
+        if (!spec_value_as_uint32(*dpi_value, pp::kMinPrintDpi, pp::kMaxPrintDpi,
+                                  dpi)) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_export_pdf: dpi must be an integer in [72, 1200]");
+        }
+        spec.print.dpi = dpi;
+    }
+
+    const SpecValue* source_dpi_value = find_spec_field(fields, "source_dpi");
+    if (source_dpi_value != nullptr) {
+        uint32_t source_dpi = 0;
+        if (!spec_value_as_uint32(*source_dpi_value, pp::kMinPrintDpi,
+                                  pp::kMaxPrintDpi, source_dpi)) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_export_pdf: source_dpi must be an integer in [72, 1200]");
+        }
+        spec.source_dpi = source_dpi;
+    }
+
+    const SpecValue* marks_value = find_spec_field(fields, "registration_marks");
+    if (marks_value != nullptr) {
+        if (marks_value->type != SpecValueType::boolean) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_export_pdf: registration_marks must be a boolean");
+        }
+        spec.print.registration_marks = marks_value->boolean;
+    }
+
+    const SpecValue* mark_style_value = find_spec_field(fields, "mark_style");
+    if (mark_style_value != nullptr) {
+        uint32_t style = 0;
+        if (mark_style_value->type == SpecValueType::text) {
+            if (mark_style_value->text == "cross") {
+                style = 0;
+            } else if (mark_style_value->text == "circle") {
+                style = 1;
+            } else if (mark_style_value->text == "crossed_circle") {
+                style = 2;
+            } else {
+                return pp::fail(PP_ERR_INVALID_ARG,
+                                "pp_project_export_pdf: mark_style must be cross, circle or crossed_circle");
+            }
+        } else if (!spec_value_as_uint32(*mark_style_value, 0, 2, style)) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_export_pdf: mark_style must be 0, 1 or 2");
+        }
+        spec.print.mark_style = static_cast<pp::MarkStyle>(style);
+    }
+
+    const SpecValue* polarity_value = find_spec_field(fields, "polarity");
+    if (polarity_value != nullptr) {
+        uint32_t polarity = 0;
+        if (polarity_value->type == SpecValueType::text) {
+            if (polarity_value->text == "positive") {
+                polarity = 0;
+            } else if (polarity_value->text == "negative") {
+                polarity = 1;
+            } else {
+                return pp::fail(PP_ERR_INVALID_ARG,
+                                "pp_project_export_pdf: polarity must be positive or negative");
+            }
+        } else if (!spec_value_as_uint32(*polarity_value, 0, 1, polarity)) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_export_pdf: polarity must be 0 or 1");
+        }
+        spec.polarity = static_cast<pp::FilmPolarity>(polarity);
+    }
+
+    const SpecValue* placement_value = find_spec_field(fields, "placement");
+    if (placement_value != nullptr) {
+        if (placement_value->type != SpecValueType::text ||
+            (placement_value->text != "fit" &&
+             placement_value->text != "actual_size")) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_export_pdf: placement must be fit or actual_size");
+        }
+        spec.actual_size = placement_value->text == "actual_size";
+    }
+
+    const SpecValue* job_id_value = find_spec_field(fields, "job_id");
+    if (job_id_value != nullptr) {
+        if (job_id_value->type != SpecValueType::text ||
+            job_id_value->text.size() > 1024U) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_export_pdf: job_id must be a string of at most 1024 characters");
+        }
+        spec.job_id = job_id_value->text;
+    }
+
+    return PP_OK;
 }
 
 }  // namespace
@@ -429,16 +906,160 @@ PPStatus PP_CALL pp_project_export_pdf(PPProjectHandle project,
                                        const char* spec_json,
                                        PPProgressFn cb, void* user_data,
                                        PPJobHandle* out_job) {
-    (void)cb;
-    (void)user_data;
     return pp::guard([&]() -> PPStatus {
         if (project == nullptr || out_pdf_utf8 == nullptr || spec_json == nullptr ||
             out_job == nullptr) {
             return pp::fail(PP_ERR_INVALID_ARG, "pp_project_export_pdf: null argument");
         }
         *out_job = nullptr;
-        return pp::fail(PP_ERR_NOT_IMPLEMENTED,
-                        "pp_project_export_pdf is not implemented in the M1 scaffold");
+
+        if (out_pdf_utf8[0] == '\0') {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_export_pdf: empty output path");
+        }
+
+        ExportSpec spec;
+        const PPStatus parsed = parse_export_spec(spec_json, spec);
+        if (parsed != PP_OK) {
+            return parsed;
+        }
+
+        if (project->plates == nullptr || project->plate_meta.empty()) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_export_pdf: no plates, run pp_project_separate first");
+        }
+
+        std::vector<size_t> enabled;
+        enabled.reserve(project->plate_meta.size());
+        for (size_t i = 0; i < project->plate_meta.size(); ++i) {
+            if (project->plate_meta[i].enabled != 0) {
+                enabled.push_back(i);
+            }
+        }
+        if (enabled.empty()) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_export_pdf: no enabled plates");
+        }
+
+        std::filesystem::path output_path;
+        try {
+            output_path = std::filesystem::u8path(out_pdf_utf8);
+        } catch (const std::filesystem::filesystem_error&) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_export_pdf: path is not valid UTF-8");
+        }
+        if (output_path.empty()) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_export_pdf: empty output path");
+        }
+
+        PPJob_T& job = project->job;
+        job.id = g_next_job_id.fetch_add(1, std::memory_order_relaxed);
+        job.cancelled.store(false, std::memory_order_relaxed);
+        job.progress.store(0.0F, std::memory_order_relaxed);
+        *out_job = &job;
+
+        report_progress(cb, job, 0.05F, kStageExportPrepare, user_data);
+
+        const pp::PlateStore& store = *project->plates;
+        const uint32_t mask_width = store.width();
+        const uint32_t mask_height = store.height();
+        if (mask_width == 0 || mask_height == 0) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_export_pdf: plate store has no pixels");
+        }
+
+        const pp::PageGeometry page = pp::PrintGeometry::build(spec.print);
+
+        pp::RectMm placement;
+        if (spec.actual_size) {
+            const uint32_t source_dpi =
+                spec.source_dpi != 0 ? spec.source_dpi : spec.print.dpi;
+            const double width_mm =
+                pp::PrintGeometry::px_to_mm(mask_width, source_dpi);
+            const double height_mm =
+                pp::PrintGeometry::px_to_mm(mask_height, source_dpi);
+            if (width_mm > page.printable_width_mm ||
+                height_mm > page.printable_height_mm) {
+                return pp::fail(PP_ERR_INVALID_ARG,
+                                "pp_project_export_pdf: artwork at actual size exceeds the printable area; use placement fit or a larger page");
+            }
+            placement.x_mm =
+                page.printable_x_mm + (page.printable_width_mm - width_mm) / 2.0;
+            placement.y_mm =
+                page.printable_y_mm + (page.printable_height_mm - height_mm) / 2.0;
+            placement.width_mm = width_mm;
+            placement.height_mm = height_mm;
+        } else {
+            placement = pp::PrintGeometry::fit_centered(
+                static_cast<double>(mask_width), static_cast<double>(mask_height),
+                page);
+        }
+
+        std::string job_id = spec.job_id;
+        if (job_id.empty() && !project->source_path.empty()) {
+            try {
+                const std::u8string stem =
+                    std::filesystem::u8path(project->source_path).stem().u8string();
+                job_id.assign(reinterpret_cast<const char*>(stem.data()),
+                              stem.size());
+            } catch (const std::filesystem::filesystem_error&) {
+                job_id.clear();
+            }
+        }
+
+        // Composite masks stay alive until the writer has consumed every
+        // span; the writer copies them into packed 1-bit buffers itself.
+        std::vector<std::vector<uint8_t>> masks;
+        masks.reserve(enabled.size());
+        const float plate_span =
+            0.55F / static_cast<float>(enabled.size());
+        for (size_t k = 0; k < enabled.size(); ++k) {
+            if (job.cancelled.load(std::memory_order_relaxed)) {
+                return PP_ERR_CANCELLED;
+            }
+            masks.push_back(store.composite(enabled[k]));
+            const float progress = 0.05F + plate_span * static_cast<float>(k + 1U);
+            job.progress.store(progress, std::memory_order_relaxed);
+            report_progress(cb, job, progress, kStageExportPrepare, user_data);
+        }
+
+        std::vector<pp::FilmPlate> plates;
+        plates.reserve(enabled.size());
+        for (size_t k = 0; k < enabled.size(); ++k) {
+            const PPPlateMeta& meta = project->plate_meta[enabled[k]];
+            pp::FilmPlate plate;
+            plate.placement = placement;
+            plate.polarity = spec.polarity;
+            plate.job_id = job_id;
+            plate.ink_label = meta.ink_name.empty()
+                                  ? default_plate_name(meta.plate_id)
+                                  : meta.ink_name;
+            plate.plate_index = static_cast<uint32_t>(k + 1U);
+            plate.plate_count = static_cast<uint32_t>(enabled.size());
+            plate.lpi = static_cast<double>(meta.lpi);
+            plate.angle_deg = static_cast<double>(meta.angle_deg);
+            plate.ink_mask =
+                std::span<const uint8_t>(masks[k].data(), masks[k].size());
+            plate.mask_width = mask_width;
+            plate.mask_height = mask_height;
+            plates.push_back(std::move(plate));
+        }
+
+        if (job.cancelled.load(std::memory_order_relaxed)) {
+            return PP_ERR_CANCELLED;
+        }
+        job.progress.store(0.65F, std::memory_order_relaxed);
+        report_progress(cb, job, 0.65F, kStageExportWrite, user_data);
+
+        const pp::PdfDocumentSpec document{spec.print};
+        pp::LibHaruWriter writer;
+        writer.write(output_path, document, plates);
+
+        job.progress.store(1.0F, std::memory_order_relaxed);
+        report_progress(cb, job, 1.0F, kStageDone, user_data);
+        pp::set_last_error("");
+        return PP_OK;
     });
 }
 

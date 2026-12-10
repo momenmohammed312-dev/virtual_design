@@ -64,6 +64,12 @@ void check_status(PPStatus actual, PPStatus expected, const char* label) {
     }
 }
 
+std::string read_file_text(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(input),
+                       std::istreambuf_iterator<char>());
+}
+
 bool write_bytes(const std::filesystem::path& path,
                  const std::vector<uint8_t>& bytes) {
     std::ofstream stream(path, std::ios::binary);
@@ -441,6 +447,75 @@ int main(int argc, char** argv) {
                       plate_view.height * 4U,
           "plate proxy size matches its dimensions");
     pp_buffer_release(plate_proxy);
+
+    // Film export: one 1-bit DeviceGray page per enabled plate (plate 0 is
+    // disabled above). The PDF stays in the temp dir so a sample film can
+    // be inspected after the run.
+    const std::filesystem::path pdf_path = temp_dir / "vd_selftest_film.pdf";
+    const std::string pdf_path_utf8 = pdf_path.string();
+    // The options checks above disabled plate 0; the 4x4 fixture separates
+    // into a single plate, so re-enable it before exporting.
+    PPPlateOptions reenable{};
+    reenable.struct_size = sizeof(PPPlateOptions);
+    reenable.abi_version = PP_ABI_VERSION;
+    reenable.enabled = 1;
+    check_status(pp_project_plate_set_options(project, 0, &reenable), PP_OK,
+                 "re-enable the only plate for export checks");
+    uint32_t enabled_count = 0;
+    for (uint32_t i = 0; i < plate_count; ++i) {
+        PPPlateInfo export_info{};
+        export_info.struct_size = sizeof(PPPlateInfo);
+        export_info.abi_version = PP_ABI_VERSION;
+        check_status(pp_project_plate_info(project, i, &export_info), PP_OK,
+                     "plate info while counting enabled plates for export");
+        if (export_info.enabled != 0) {
+            ++enabled_count;
+        }
+    }
+    ProgressState export_progress;
+    check_status(pp_project_export_pdf(project, pdf_path_utf8.c_str(), "{}",
+                                       on_progress, &export_progress, &job),
+                 PP_OK, "pp_project_export_pdf writes the film PDF");
+    check(job != nullptr, "pp_project_export_pdf returns a job handle");
+    check(export_progress.calls >= 2 && export_progress.last_stage == 2,
+          "export reports progress to the done stage");
+    const std::string pdf_text = read_file_text(pdf_path);
+    check(pdf_text.rfind("%PDF-", 0) == 0,
+          "exported film starts with the PDF header");
+    check(pdf_text.find("/DeviceGray") != std::string::npos,
+          "exported film is DeviceGray");
+    check(pdf_text.find("/Count " + std::to_string(enabled_count)) !=
+              std::string::npos,
+          "exported film has one page per enabled plate");
+    check(pdf_text.find("/BlackIs1 false") != std::string::npos,
+          "positive film keeps BlackIs1 false");
+    check_status(pp_project_export_pdf(project, pdf_path_utf8.c_str(),
+                                       "{\"polarity\":\"negative\"}", nullptr,
+                                       nullptr, &job),
+                 PP_OK, "pp_project_export_pdf accepts negative polarity");
+    const std::string negative_text = read_file_text(pdf_path);
+    check(negative_text.find("/BlackIs1 true") != std::string::npos,
+          "negative film flips BlackIs1");
+    check_status(pp_project_export_pdf(project, pdf_path_utf8.c_str(), "{",
+                                       nullptr, nullptr, &job),
+                 PP_ERR_INVALID_ARG,
+                 "pp_project_export_pdf rejects malformed spec_json");
+    check_status(pp_project_export_pdf(project, pdf_path_utf8.c_str(),
+                                       "{\"dpi\":0}", nullptr, nullptr, &job),
+                 PP_ERR_INVALID_ARG,
+                 "pp_project_export_pdf rejects dpi below the print range");
+    check_status(pp_project_export_pdf(project, "", "{}", nullptr, nullptr,
+                                       &job),
+                 PP_ERR_INVALID_ARG,
+                 "pp_project_export_pdf rejects an empty output path");
+    check_status(pp_project_export_pdf(project, pdf_path_utf8.c_str(),
+                                       "{\"placement\":\"actual_size\",\"source_dpi\":600}",
+                                       nullptr, nullptr, &job),
+                 PP_OK, "pp_project_export_pdf accepts actual-size placement");
+    // Leave a default positive film behind as the inspection sample.
+    check_status(pp_project_export_pdf(project, pdf_path_utf8.c_str(), "{}",
+                                       nullptr, nullptr, &job),
+                 PP_OK, "pp_project_export_pdf rewrites the default film");
     check_status(pp_project_plate_proxy(project, plate_count, &plate_proxy),
                  PP_ERR_INVALID_ARG,
                  "pp_project_plate_proxy rejects an out-of-range plate_id");
@@ -664,7 +739,8 @@ int main(int argc, char** argv) {
     check_status(pp_plate_apply_stroke(project, 0, points, 1, 4.0f, 0),
                  PP_ERR_NOT_IMPLEMENTED, "pp_plate_apply_stroke is a scaffold stub");
     check_status(pp_project_export_pdf(project, "x.pdf", "{}", nullptr, nullptr, &job),
-                 PP_ERR_NOT_IMPLEMENTED, "pp_project_export_pdf is a scaffold stub");
+                 PP_ERR_INVALID_ARG,
+                 "pp_project_export_pdf rejects export with no plates");
     check_status(pp_job_cancel(nullptr), PP_ERR_INVALID_ARG,
                  "pp_job_cancel rejects null job");
 

@@ -259,6 +259,20 @@ PP_API PPStatus PP_CALL pp_plate_apply_stroke(PPProjectHandle project,
                                               uint32_t point_count,
                                               float radius, int32_t mode);
 
+/**
+ * Writes one film PDF (one 1-bit DeviceGray page per enabled plate).
+ *
+ * `spec_json` is a flat JSON object; every field is optional and falls back
+ * to the C++ `PrintSpec` defaults: `page_width_mm`, `page_height_mm`,
+ * `dpi`, `margin_mm`, `registration_marks`, `mark_style`
+ * ("cross"|"circle"|"crossed_circle" or 0|1|2), `polarity`
+ * ("positive"|"negative" or 0|1), `job_id`, `placement`
+ * ("fit" default, aspect-preserving inside the printable area, or
+ * "actual_size" at `source_dpi` pixels per inch), and `source_dpi`.
+ * Unknown keys are ignored; a known key with the wrong type or range is
+ * rejected with PP_ERR_INVALID_ARG. Export fails when the project has no
+ * plates or no enabled plate. Cancellation is cooperative between plates.
+ */
 PP_API PPStatus PP_CALL pp_project_export_pdf(PPProjectHandle project,
                                               const char* out_pdf_utf8,
                                               const char* spec_json,
