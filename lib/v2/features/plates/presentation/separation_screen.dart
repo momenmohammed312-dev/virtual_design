@@ -166,6 +166,17 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
   List<Widget> _sidebarChildren(PlatesState state) {
     final selected = state.selectedPlate;
     return <Widget>[
+      _SeparationColorsCard(
+        colors: state.colors,
+        threshold: state.threshold ?? 90,
+        busy: state.busy,
+        onChanged: (colors, threshold) =>
+            ref.read(platesProvider.notifier).setColorCount(
+                  colors,
+                  threshold: threshold,
+                ),
+      ),
+      const SizedBox(height: 16),
       PlateListPanel(
         plates: state.plates,
         selectedId: state.selectedPlateId,
@@ -914,6 +925,135 @@ class _InfoChip extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Palette-size control for the separation (RESEARCH-004): an automatic
+/// engine default or an explicit cap, plus the single-ink threshold slider
+/// shown only for the 1-colour mode. Changing the selection re-separates.
+class _SeparationColorsCard extends StatefulWidget {
+  const _SeparationColorsCard({
+    required this.colors,
+    required this.threshold,
+    required this.busy,
+    required this.onChanged,
+  });
+
+  /// Null = engine default.
+  final int? colors;
+
+  /// Last single-ink threshold (0..100 L*); seeds the slider.
+  final int threshold;
+
+  final bool busy;
+
+  final void Function(int? colors, int? threshold) onChanged;
+
+  @override
+  State<_SeparationColorsCard> createState() => _SeparationColorsCardState();
+}
+
+class _SeparationColorsCardState extends State<_SeparationColorsCard> {
+  late double _threshold;
+
+  @override
+  void initState() {
+    super.initState();
+    _threshold = widget.threshold.toDouble();
+  }
+
+  @override
+  void didUpdateWidget(_SeparationColorsCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.threshold != widget.threshold) {
+      _threshold = widget.threshold.toDouble();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    const options = <int?>[null, 1, 2, 3, 4, 6, 8];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.palette_outlined,
+                  size: 20,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  l10n.separationColorsTitle,
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              l10n.separationColorsHint,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final value in options)
+                  ChoiceChip(
+                    label: Text(
+                      value == null ? l10n.separationColorsAuto : '$value',
+                    ),
+                    selected: widget.colors == value,
+                    onSelected: widget.busy
+                        ? null
+                        : (_) => widget.onChanged(
+                              value,
+                              value == 1 ? _threshold.round() : null,
+                            ),
+                  ),
+              ],
+            ),
+            if (widget.colors == 1) ...[
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(child: Text(l10n.separationThresholdLabel)),
+                  Text(
+                    '${_threshold.round()}',
+                    style: theme.textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+              Slider(
+                value: _threshold,
+                min: 0,
+                max: 100,
+                divisions: 100,
+                label: '${_threshold.round()}',
+                onChanged: widget.busy
+                    ? null
+                    : (value) => setState(() => _threshold = value),
+                onChangeEnd: widget.busy
+                    ? null
+                    : (value) => widget.onChanged(1, value.round()),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

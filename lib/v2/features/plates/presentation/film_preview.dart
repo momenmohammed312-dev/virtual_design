@@ -160,11 +160,15 @@ class _FilmPreviewState extends ConsumerState<FilmPreview> {
           label: widget.negative
               ? context.l10n.polarityNegative
               : context.l10n.polarityPositive,
-          child: CustomPaint(
-            key: const ValueKey<String>('filmPreview'),
-            size: Size(width, height),
-            painter: FilmPainter(
-              FilmScene(image: image, negative: widget.negative),
+          child: InteractiveViewer(
+            minScale: 0.5,
+            maxScale: 4.0,
+            child: CustomPaint(
+              key: const ValueKey<String>('filmPreview'),
+              size: Size(width, height),
+              painter: FilmPainter(
+                FilmScene(image: image, negative: widget.negative),
+              ),
             ),
           ),
         );

@@ -530,5 +530,26 @@ class V2LocalizationsEn extends V2Localizations {
       'Page geometry only — drawn exactly as written to the file.';
 
   @override
+  String get separationColorsTitle => 'Separation colours';
+
+  @override
+  String get separationColorsAuto => 'Auto';
+
+  @override
+  String get separationColorsHint =>
+      'Maximum number of plates. 1 colour + threshold suits single-colour logos and text.';
+
+  @override
+  String get separationThresholdLabel => 'Single-ink threshold (L*)';
+
+  @override
+  String get optimizerExplain =>
+      'The optimizer only suggests merging plates whose colours are very close. This number is the colour-distance limit (ΔE) — not a plate count. Higher values merge more and distort more; stay near 6 unless you know why.';
+
+  @override
+  String get optimizerFarWarning =>
+      'Distant colours — merging will distort the artwork.';
+
+  @override
   String get dismiss => 'Dismiss';
 }

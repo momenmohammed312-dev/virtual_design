@@ -222,6 +222,8 @@ class _FakePlateRepository implements PlateRepository {
   Future<List<Plate>> separate(
     String sourcePath, {
     void Function(PlateProgress progress)? onProgress,
+    int? colors,
+    int? threshold,
   }) {
     separateCalls++;
     onProgress?.call(

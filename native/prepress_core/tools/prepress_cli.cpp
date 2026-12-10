@@ -375,6 +375,41 @@ int main(int argc, char** argv) {
     check(plate_count >= 1 && plate_count <= PP_MAX_PLATES,
           "separation produced a bounded number of plates");
 
+    // Optional params_json schema (RESEARCH-004): colors + threshold mode.
+    check_status(pp_project_separate(project, "{\"colors\":1}", nullptr,
+                                     nullptr, &job),
+                 PP_OK, "pp_project_separate accepts colors=1");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after colors=1 separation");
+    check(plate_count == 1, "colors=1 produces exactly one plate");
+    check_status(pp_project_separate(project,
+                                     "{\"colors\":1,\"threshold\":90}", nullptr,
+                                     nullptr, &job),
+                 PP_OK, "pp_project_separate accepts threshold mode");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after threshold separation");
+    check(plate_count == 1, "threshold mode produces exactly one plate");
+    check_status(pp_project_separate(project, "{\"colors\":0}", nullptr,
+                                     nullptr, &job),
+                 PP_ERR_INVALID_ARG, "pp_project_separate rejects colors=0");
+    check_status(pp_project_separate(project, "{\"colors\":17}", nullptr,
+                                     nullptr, &job),
+                 PP_ERR_INVALID_ARG,
+                 "pp_project_separate rejects colors above 16");
+    check_status(pp_project_separate(project, "{\"bogus\":1}", nullptr,
+                                     nullptr, &job),
+                 PP_ERR_INVALID_ARG,
+                 "pp_project_separate rejects unknown params keys");
+    check_status(pp_project_separate(project, "{\"threshold\":50}", nullptr,
+                                     nullptr, &job),
+                 PP_ERR_INVALID_ARG,
+                 "pp_project_separate rejects threshold without colors=1");
+    // Restore the default separation for the plate checks below.
+    check_status(pp_project_separate(project, "{}", nullptr, nullptr, &job),
+                 PP_OK, "pp_project_separate accepts {} after param checks");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after restoring the default separation");
+
     PPPlateInfo plate{};
     plate.struct_size = sizeof(PPPlateInfo);
     plate.abi_version = PP_ABI_VERSION;

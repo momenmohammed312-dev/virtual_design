@@ -483,10 +483,16 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                   ),
             ),
             const SizedBox(height: 16),
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
-                child: FilmPagePreview(scene: scene),
+            Expanded(
+              child: InteractiveViewer(
+                minScale: 0.5,
+                maxScale: 4.0,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: FilmPagePreview(scene: scene),
+                  ),
+                ),
               ),
             ),
           ],

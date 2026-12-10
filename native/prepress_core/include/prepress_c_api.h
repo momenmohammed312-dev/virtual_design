@@ -244,9 +244,13 @@ PP_API PPStatus PP_CALL pp_project_import(PPProjectHandle project,
 /**
  * Separates the imported image into plates with deterministic K-Means in Lab.
  *
- * `params_json` is reserved in ABI v2: pass "{}" (or an empty string) to use
- * the defaults. Cancellation is cooperative; the job handle is owned by the
- * project. On success the previous plates are replaced.
+ * `params_json` is a flat JSON object; pass "{}" (or an empty string) for
+ * the engine defaults (up to 6 colours). Optional keys: `colors` (integer
+ * 1..16, palette upper bound) and `threshold` (integer 0..100, an L* cutoff
+ * for a single ink plate; requires `colors` == 1). Unknown keys or
+ * out-of-range values are rejected with PP_ERR_INVALID_ARG. Cancellation is
+ * cooperative; the job handle is owned by the project. On success the
+ * previous plates are replaced.
  */
 PP_API PPStatus PP_CALL pp_project_separate(PPProjectHandle project,
                                             const char* params_json,

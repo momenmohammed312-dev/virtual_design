@@ -63,6 +63,18 @@ void main() {
       expect(proxy.width, greaterThan(0));
       expect(proxy.rgbaBytes.length, proxy.width * proxy.height * 4);
     });
+
+    test('honours the colors cap and the single-ink threshold', () async {
+      final capped = await repo
+          .separate(paletteFile.path, colors: 1)
+          .timeout(const Duration(seconds: 30));
+      expect(capped, hasLength(1));
+
+      final thresholded = await repo
+          .separate(paletteFile.path, colors: 1, threshold: 90)
+          .timeout(const Duration(seconds: 30));
+      expect(thresholded, hasLength(1));
+    });
   });
 }
 

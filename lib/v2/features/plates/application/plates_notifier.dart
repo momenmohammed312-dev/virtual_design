@@ -13,6 +13,8 @@ final class PlatesState {
   const PlatesState({
     this.sourcePath,
     this.plates = const <Plate>[],
+    this.colors,
+    this.threshold,
     this.selectedPlateId,
     this.proxy,
     this.busy = false,
@@ -30,6 +32,12 @@ final class PlatesState {
   final String? sourcePath;
 
   final List<Plate> plates;
+
+  /// Palette cap requested for this separation; null = engine default.
+  final int? colors;
+
+  /// L* threshold for the single-ink mode (`colors` == 1); null when unset.
+  final int? threshold;
 
   /// 0-based plate id currently shown in the film preview.
   final int? selectedPlateId;
@@ -85,6 +93,8 @@ final class PlatesState {
   PlatesState copyWith({
     String? sourcePath,
     List<Plate>? plates,
+    Object? colors = _unset,
+    Object? threshold = _unset,
     Object? selectedPlateId = _unset,
     Object? proxy = _unset,
     bool? busy,
@@ -100,6 +110,10 @@ final class PlatesState {
     return PlatesState(
       sourcePath: sourcePath ?? this.sourcePath,
       plates: plates ?? this.plates,
+      colors: identical(colors, _unset) ? this.colors : colors as int?,
+      threshold: identical(threshold, _unset)
+          ? this.threshold
+          : threshold as int?,
       selectedPlateId: identical(selectedPlateId, _unset)
           ? this.selectedPlateId
           : selectedPlateId as int?,
@@ -134,20 +148,36 @@ class PlatesNotifier extends Notifier<PlatesState> {
     return const PlatesState();
   }
 
-  /// Separates [sourcePath] unless the same document is already separated.
+  /// Separates [sourcePath] unless the same document is already separated
+  /// with the same palette settings.
   ///
-  /// [force] re-runs the native separation (retry / re-import).
-  Future<void> separate(String sourcePath, {bool force = false}) async {
+  /// [force] re-runs the native separation (retry / re-import / color change).
+  /// [colors] caps the palette (null = keep the current choice, initially
+  /// the engine default); [threshold] is the single-ink L* cutoff.
+  Future<void> separate(
+    String sourcePath, {
+    bool force = false,
+    int? colors,
+    int? threshold,
+  }) async {
     if (_disposed || state.busy) {
       return;
     }
-    if (!force && state.sourcePath == sourcePath && state.plates.isNotEmpty) {
+    final effectiveColors = colors ?? state.colors;
+    final effectiveThreshold = threshold ?? state.threshold;
+    if (!force &&
+        state.sourcePath == sourcePath &&
+        state.plates.isNotEmpty &&
+        effectiveColors == state.colors &&
+        effectiveThreshold == state.threshold) {
       return;
     }
 
     final request = ++_separationRequest;
     state = PlatesState(
       sourcePath: sourcePath,
+      colors: effectiveColors,
+      threshold: effectiveThreshold,
       busy: true,
       progress: 0.0,
     );
@@ -155,6 +185,8 @@ class PlatesNotifier extends Notifier<PlatesState> {
     try {
       final plates = await repository.separate(
         sourcePath,
+        colors: effectiveColors,
+        threshold: effectiveThreshold,
         onProgress: (progress) {
           if (_disposed ||
               request != _separationRequest ||
@@ -172,7 +204,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
         return;
       }
       if (plates.isEmpty) {
-        state = PlatesState(sourcePath: sourcePath);
+        state = PlatesState(sourcePath: sourcePath, colors: effectiveColors, threshold: effectiveThreshold);
         return;
       }
       final proxy = await repository.readProxy(plates.first.id);
@@ -181,6 +213,8 @@ class PlatesNotifier extends Notifier<PlatesState> {
       }
       state = PlatesState(
         sourcePath: sourcePath,
+        colors: effectiveColors,
+        threshold: effectiveThreshold,
         plates: plates,
         selectedPlateId: plates.first.id,
         proxy: proxy,
@@ -189,13 +223,15 @@ class PlatesNotifier extends Notifier<PlatesState> {
       if (_disposed) {
         return;
       }
-      state = PlatesState(sourcePath: sourcePath);
+      state = PlatesState(sourcePath: sourcePath, colors: effectiveColors, threshold: effectiveThreshold);
     } on PlateFailure catch (failure) {
       if (_disposed) {
         return;
       }
       state = PlatesState(
         sourcePath: sourcePath,
+        colors: effectiveColors,
+        threshold: effectiveThreshold,
         error: failure.details,
         errorCode: failure.code,
       );
@@ -203,8 +239,30 @@ class PlatesNotifier extends Notifier<PlatesState> {
       if (_disposed) {
         return;
       }
-      state = PlatesState(sourcePath: sourcePath, error: error.toString());
+      state = PlatesState(
+        sourcePath: sourcePath,
+        colors: effectiveColors,
+        threshold: effectiveThreshold,
+        error: error.toString(),
+      );
     }
+  }
+
+  /// Re-separates the current document with a new palette cap.
+  ///
+  /// [colors] null means the engine default; [threshold] is the
+  /// single-ink L* cutoff used when `colors` == 1.
+  Future<void> setColorCount(int? colors, {int? threshold}) {
+    final sourcePath = state.sourcePath;
+    if (_disposed || sourcePath == null) {
+      return Future<void>.value();
+    }
+    return separate(
+      sourcePath,
+      force: true,
+      colors: colors,
+      threshold: threshold,
+    );
   }
 
   /// Requests cooperative cancellation of the running separation.
@@ -364,6 +422,8 @@ class PlatesNotifier extends Notifier<PlatesState> {
       }
       state = PlatesState(
         sourcePath: sourcePath,
+        colors: state.colors,
+        threshold: state.threshold,
         plates: plates,
         selectedPlateId: selectedId,
         proxy: proxy,
@@ -416,6 +476,8 @@ class PlatesNotifier extends Notifier<PlatesState> {
       }
       state = PlatesState(
         sourcePath: sourcePath,
+        colors: state.colors,
+        threshold: state.threshold,
         plates: plates,
         selectedPlateId: selectedId,
         proxy: proxy,

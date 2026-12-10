@@ -525,5 +525,25 @@ class V2LocalizationsAr extends V2Localizations {
       'هندسة الصفحة فقط — تُرسم كما ستُكتب في الملف.';
 
   @override
+  String get separationColorsTitle => 'عدد ألوان الفصل';
+
+  @override
+  String get separationColorsAuto => 'تلقائي';
+
+  @override
+  String get separationColorsHint =>
+      'حد أقصى لعدد الشبلونات. «لون واحد + عتبة» للشعارات والنصوص أحادية اللون.';
+
+  @override
+  String get separationThresholdLabel => 'عتبة اللون الواحد (L*)';
+
+  @override
+  String get optimizerExplain =>
+      'التحسين يقترح دمج الشبلونات ذات الألوان شديدة التقارب فقط. الرقم هنا حدّ تشابه الألوان (ΔE) — وليس عدد الشبلونات. كلما كبر دمّج أكثر وشوّه أكثر؛ ابقَ عند 6 ما لم تعرف لماذا.';
+
+  @override
+  String get optimizerFarWarning => 'ألوان متباعدة — الدمج سيغيّر الشكل.';
+
+  @override
   String get dismiss => 'إغلاق';
 }

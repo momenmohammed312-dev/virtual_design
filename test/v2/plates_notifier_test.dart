@@ -57,6 +57,25 @@ void main() {
       expect(repository.separateCalls, 2);
     });
 
+    test('setColorCount re-separates with the palette cap and threshold',
+        () async {
+      final notifier = container.read(platesProvider.notifier);
+
+      await notifier.separate('C:/designs/logo.png');
+      await notifier.setColorCount(1, threshold: 90);
+
+      expect(repository.separateCalls, 2);
+      expect(repository.lastColors, 1);
+      expect(repository.lastThreshold, 90);
+      final state = container.read(platesProvider);
+      expect(state.colors, 1);
+      expect(state.threshold, 90);
+
+      // The same choice again is a no-op without force.
+      await notifier.separate('C:/designs/logo.png', colors: 1, threshold: 90);
+      expect(repository.separateCalls, 2);
+    });
+
     test('publishes progress while native separation runs', () async {
       final completer = Completer<List<Plate>>();
       repository.separateCompleter = completer;
@@ -251,6 +270,8 @@ class _FakePlateRepository implements PlateRepository {
   int splitCalls = 0;
   int cancelCalls = 0;
   String? lastPath;
+  int? lastColors;
+  int? lastThreshold;
   PlateOptimizeOptions? lastOptimizeOptions;
   Completer<List<Plate>>? separateCompleter;
   Object? separateError;
@@ -283,9 +304,13 @@ class _FakePlateRepository implements PlateRepository {
   Future<List<Plate>> separate(
     String sourcePath, {
     void Function(PlateProgress progress)? onProgress,
+    int? colors,
+    int? threshold,
   }) {
     separateCalls++;
     lastPath = sourcePath;
+    lastColors = colors;
+    lastThreshold = threshold;
     onProgress?.call(
       const PlateProgress(jobId: 1, progress: 0.5, stage: 4),
     );

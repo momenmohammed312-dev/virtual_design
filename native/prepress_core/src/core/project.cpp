@@ -63,28 +63,6 @@ PPStatus check_struct_header(uint32_t struct_size, uint32_t abi_version,
     return PP_OK;
 }
 
-/**
- * ABI v2 reserves `params_json`; only an empty string or "{}" is accepted.
- * Rejecting unknown payloads is safer than silently ignoring requested options.
- */
-bool is_reserved_params(const char* params) {
-    if (params == nullptr) {
-        return false;
-    }
-    std::string_view text(params);
-    while (!text.empty() &&
-           (text.front() == ' ' || text.front() == '\t' ||
-            text.front() == '\r' || text.front() == '\n')) {
-        text.remove_prefix(1);
-    }
-    while (!text.empty() &&
-           (text.back() == ' ' || text.back() == '\t' || text.back() == '\r' ||
-            text.back() == '\n')) {
-        text.remove_suffix(1);
-    }
-    return text.empty() || text == "{}";
-}
-
 /** Returns one byte per pixel (255 = visible) or an empty vector when opaque. */
 std::vector<uint8_t> alpha_channel(const pp::ImageBuffer& image) {
     if (!image.has_alpha) {
@@ -672,6 +650,122 @@ PPStatus parse_export_spec(const char* spec_json, ExportSpec& spec) {
     return PP_OK;
 }
 
+/**
+ * Optional separation controls (RESEARCH-004 D-01/D-02).
+ *
+ * `colors` bounds the K-Means palette (1..16; absent = engine default 6).
+ * `threshold` is an L* cutoff (0..100) for a single ink plate and requires
+ * `colors` == 1. Unknown keys are rejected: silently ignoring a requested
+ * option would separate with different plates than the caller asked for.
+ */
+struct SeparateParams {
+    bool has_colors = false;
+    uint32_t colors = 0;
+    bool has_threshold = false;
+    uint32_t threshold = 0;
+};
+
+PPStatus parse_separate_params(const char* params_json, SeparateParams& params) {
+    std::string_view text(params_json);
+    while (!text.empty() &&
+           (text.front() == ' ' || text.front() == '\t' || text.front() == '\r' ||
+            text.front() == '\n')) {
+        text.remove_prefix(1);
+    }
+    while (!text.empty() &&
+           (text.back() == ' ' || text.back() == '\t' || text.back() == '\r' ||
+            text.back() == '\n')) {
+        text.remove_suffix(1);
+    }
+    if (text.empty()) {
+        return PP_OK;
+    }
+
+    SpecParser parser{text, 0};
+    std::vector<std::pair<std::string, SpecValue>> fields;
+    if (!parser.parse_object(fields) || !parser.at_end()) {
+        return pp::fail(PP_ERR_INVALID_ARG,
+                        "pp_project_separate: params_json must be a flat JSON object");
+    }
+
+    for (const auto& [key, value] : fields) {
+        if (key == "colors") {
+            uint32_t colors = 0;
+            if (!spec_value_as_uint32(value, 1, 16, colors)) {
+                return pp::fail(
+                    PP_ERR_INVALID_ARG,
+                    "pp_project_separate: colors must be an integer in [1, 16]");
+            }
+            params.has_colors = true;
+            params.colors = colors;
+        } else if (key == "threshold") {
+            uint32_t threshold = 0;
+            if (!spec_value_as_uint32(value, 0, 100, threshold)) {
+                return pp::fail(
+                    PP_ERR_INVALID_ARG,
+                    "pp_project_separate: threshold must be an integer in [0, 100]");
+            }
+            params.has_threshold = true;
+            params.threshold = threshold;
+        } else {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            ("pp_project_separate: unknown params_json key '" + key +
+                             "'")
+                                .c_str());
+        }
+    }
+
+    if (params.has_threshold && (!params.has_colors || params.colors != 1U)) {
+        return pp::fail(PP_ERR_INVALID_ARG,
+                        "pp_project_separate: threshold requires colors == 1");
+    }
+    return PP_OK;
+}
+
+/**
+ * Single-plate threshold separation (Image Trace "Black and White" mode,
+ * RESEARCH-004 D-02): ink where the pixel is visible and its L* is at or
+ * below [threshold_l_star]; the plate centre is the mean Lab of the ink.
+ */
+pp::SeparationResult build_threshold_result(const pp::LabImage& lab,
+                                             const std::vector<uint8_t>& alpha,
+                                             uint32_t threshold_l_star) {
+    pp::SeparationResult result;
+    result.width = lab.width;
+    result.height = lab.height;
+    const size_t pixel_count = static_cast<size_t>(lab.width) * lab.height;
+    result.labels.assign(pixel_count, -1);
+
+    const bool has_alpha = !alpha.empty();
+    const double limit = static_cast<double>(threshold_l_star);
+    double sum_l = 0.0;
+    double sum_a = 0.0;
+    double sum_b = 0.0;
+    uint64_t ink_pixels = 0;
+    for (size_t i = 0; i < pixel_count; ++i) {
+        if (has_alpha && alpha[i] == 0) {
+            continue;
+        }
+        const float* pixel = lab.pixels.data() + i * 3U;
+        if (static_cast<double>(pixel[0]) <= limit) {
+            result.labels[i] = 0;
+            sum_l += static_cast<double>(pixel[0]);
+            sum_a += static_cast<double>(pixel[1]);
+            sum_b += static_cast<double>(pixel[2]);
+            ++ink_pixels;
+        }
+    }
+    result.background_pixels = static_cast<uint64_t>(pixel_count) - ink_pixels;
+    if (ink_pixels > 0) {
+        const double count = static_cast<double>(ink_pixels);
+        result.centers.push_back(pp::LabColor{static_cast<float>(sum_l / count),
+                                              static_cast<float>(sum_a / count),
+                                              static_cast<float>(sum_b / count)});
+        result.pixel_counts.push_back(ink_pixels);
+    }
+    return result;
+}
+
 }  // namespace
 
 extern "C" {
@@ -794,10 +888,11 @@ PPStatus PP_CALL pp_project_separate(PPProjectHandle project,
         }
         *out_job = nullptr;
 
-        if (!is_reserved_params(params_json)) {
-            return pp::fail(
-                PP_ERR_INVALID_ARG,
-                "pp_project_separate: params_json is reserved in ABI v2, pass \"{}\"");
+        SeparateParams separate_params;
+        const PPStatus parsed_params =
+            parse_separate_params(params_json, separate_params);
+        if (parsed_params != PP_OK) {
+            return parsed_params;
         }
         if (!project->image || project->image->empty()) {
             return pp::fail(PP_ERR_INVALID_ARG,
@@ -824,9 +919,16 @@ PPStatus PP_CALL pp_project_separate(PPProjectHandle project,
         }
 
         report_progress(cb, job, 0.35F, kStageSeparateCluster, user_data);
-        const pp::SeparationOptions options;
-        const pp::SeparationResult result =
-            pp::SeparationEngine::separate(lab, alpha, options);
+        pp::SeparationResult result;
+        if (separate_params.has_threshold) {
+            result = build_threshold_result(lab, alpha, separate_params.threshold);
+        } else {
+            pp::SeparationOptions options;
+            if (separate_params.has_colors) {
+                options.max_colors = separate_params.colors;
+            }
+            result = pp::SeparationEngine::separate(lab, alpha, options);
+        }
         job.progress.store(0.7F, std::memory_order_relaxed);
         if (job.cancelled.load(std::memory_order_relaxed)) {
             return PP_ERR_CANCELLED;

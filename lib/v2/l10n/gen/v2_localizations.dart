@@ -1059,6 +1059,42 @@ abstract class V2Localizations {
   /// **'هندسة الصفحة فقط — تُرسم كما ستُكتب في الملف.'**
   String get exportPreviewHint;
 
+  /// No description provided for @separationColorsTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'عدد ألوان الفصل'**
+  String get separationColorsTitle;
+
+  /// No description provided for @separationColorsAuto.
+  ///
+  /// In ar, this message translates to:
+  /// **'تلقائي'**
+  String get separationColorsAuto;
+
+  /// No description provided for @separationColorsHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'حد أقصى لعدد الشبلونات. «لون واحد + عتبة» للشعارات والنصوص أحادية اللون.'**
+  String get separationColorsHint;
+
+  /// No description provided for @separationThresholdLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'عتبة اللون الواحد (L*)'**
+  String get separationThresholdLabel;
+
+  /// No description provided for @optimizerExplain.
+  ///
+  /// In ar, this message translates to:
+  /// **'التحسين يقترح دمج الشبلونات ذات الألوان شديدة التقارب فقط. الرقم هنا حدّ تشابه الألوان (ΔE) — وليس عدد الشبلونات. كلما كبر دمّج أكثر وشوّه أكثر؛ ابقَ عند 6 ما لم تعرف لماذا.'**
+  String get optimizerExplain;
+
+  /// No description provided for @optimizerFarWarning.
+  ///
+  /// In ar, this message translates to:
+  /// **'ألوان متباعدة — الدمج سيغيّر الشكل.'**
+  String get optimizerFarWarning;
+
   /// No description provided for @dismiss.
   ///
   /// In ar, this message translates to:

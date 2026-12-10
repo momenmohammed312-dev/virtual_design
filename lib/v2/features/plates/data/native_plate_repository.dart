@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:isolate';
@@ -49,6 +50,8 @@ final class NativePlateRepository
   Future<List<Plate>> separate(
     String sourcePath, {
     void Function(PlateProgress progress)? onProgress,
+    int? colors,
+    int? threshold,
   }) async {
     _cancelRequested = false;
     _cancelTimer?.cancel();
@@ -98,8 +101,15 @@ final class NativePlateRepository
 
     try {
       final worker = await _ensureWorker();
+      final paramsJson = (colors == null && threshold == null)
+          ? '{}'
+          : jsonEncode(<String, Object?>{
+              if (colors != null) 'colors': colors,
+              if (threshold != null) 'threshold': threshold,
+            });
       final data = await worker.request('separate', <String, Object?>{
         'path': sourcePath,
+        'paramsJson': paramsJson,
         'jobSlot': slot.address,
         'importProgress': importCallable?.nativeFunction.address ?? 0,
         'progress': separationCallable?.nativeFunction.address ?? 0,
@@ -530,6 +540,7 @@ final class _WorkerSession {
 
   List<Map<String, Object?>> separate(
     String path,
+    String paramsJson,
     int jobSlotAddress,
     int importProgressAddress,
     int progressAddress,
@@ -554,6 +565,7 @@ final class _WorkerSession {
           ffi.Pointer<PrepressJobHandle>.fromAddress(jobSlotAddress);
       project.importImage(path, progress: importProgress);
       final plates = project.separate(
+        paramsJson: paramsJson,
         progress: progress,
         outJobSlot: jobSlot,
       );
@@ -722,6 +734,7 @@ Future<void> _plateWorkerMain(SendPort ready) async {
         final Object data = switch (command) {
           'separate' => session.separate(
               message['path']! as String,
+              message['paramsJson']! as String,
               message['jobSlot']! as int,
               message['importProgress']! as int,
               message['progress']! as int,
