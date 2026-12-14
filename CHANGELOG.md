@@ -102,6 +102,8 @@
 - طبقة كلام بالقواعد (C2 Layer 1): ‏`PlateCommand` types + ‏`PlateCommandParser` (عربي/إنجليزي، أرقام مشرقية وكلمات مصرية، تطبيع ألفات/تشكيل) + ‏`PlatesNotifier.applySentence` (تنفيذ عبر منفذ النواة + تحديث حالة) + بطاقة أوامر نصية في شاشة الفصل. مفاتيح ARB جديدة (`command*`) + إعادة توليد gen-l10n.
 - `VD/research/RESEARCH-005-nl-rules-layer.md`: مبررات القواعد أولاً وحدود الشريحة (أمر واحد للجملة، لا جملة تصدير ولا مقاسات بعد).
 
+- معاينة عتبة حية (S-4): تحويل نقي `applyInkThresholdPreview` على بكسلات المعاينة أثناء سحب منزلق العتبة (لمعة sRGB، عَيّنة ×2 فوق 900px)، معروضة عبر `FilmPreview` + بان/زوم وتلميح تقريب صريح — إعادة الفصل النهائية عند الإفلات كما هي.
+
 ### Changed
 - `tool/build_native.ps1` يشغّل `prepress_optimizer_tests` و`prepress_raster_tests` ضمن بوابات البناء، بعد إضافتهما إلى CMake.
 - `PlatesNotifier.updateSettings` يمسح اقتراحات Screen Optimizer بعد أي تعديل إعدادات (أشد من النواة التي تمسحها عند تغيير التفعيل فقط)، وأي دمج/فصل جديد يعيد تحميل proxy الشبلونة المختارة ويمسح الطلبات القديمة.
@@ -169,6 +171,8 @@
 - `prepress_cli --selftest` → ✅ **172/172 PASS** (‏+13 فحص إعادة فصل بالأوامر: ‏`set_color_count=1` و`set_threshold` ← شبلونة واحدة، والتراجع يستعيد العدد السابق).
 - اختبارات مستهدفة → ✅ **59/59** و`flutter test` كامل → ✅ **131 passed · 2 skipped** (‏v2 **78/78** منها 7 بارزر و4 ‏applySentence و5 جلسة worker، ‏native **34/34**).
 - `flutter analyze` → ✅ No issues + بناء تجريبي في 122.0s مع DLL متطابق بالهاش (3,627,520 بايت) في مجلد التجربة.
+- معاينة عتبة حية: اختبارات وحدة التحويل ‎5/5 + شاشة الفصل بلا انحدار (29/29 مستهدفة) و`flutter test` كامل → ✅ **136 passed · 2 skipped** (‏v2 **83/83**).
+- `flutter build windows -t lib/v2/main_v2.dart` → ✅ في 84.9s بنسخة تجريبية محدثة (معاينة عتبة حية تعمل في التطبيق) وDLL متطابق بالهاش.
 
 ### Removed
 - إزالة تتبع Git لمجلد `.agents/skills` القديم (4,468 ملف / 1,445 سكيل / 57 MB).
