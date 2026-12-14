@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
 /// Immutable geometry of one film page, in millimetres (page origin
@@ -14,6 +16,7 @@ final class FilmPageScene {
     required this.artworkWidthMm,
     required this.artworkHeightMm,
     required this.showMarks,
+    this.artworkImage,
   });
 
   final double sheetWidthMm;
@@ -24,6 +27,24 @@ final class FilmPageScene {
   final double artworkWidthMm;
   final double artworkHeightMm;
   final bool showMarks;
+
+  /// Optional source artwork painted inside the artwork rectangle.
+  final ui.Image? artworkImage;
+
+  /// Same geometry with the artwork image attached (or replaced).
+  FilmPageScene withImage(ui.Image? image) {
+    return FilmPageScene(
+      sheetWidthMm: sheetWidthMm,
+      sheetHeightMm: sheetHeightMm,
+      marginMm: marginMm,
+      artworkXmm: artworkXmm,
+      artworkYmm: artworkYmm,
+      artworkWidthMm: artworkWidthMm,
+      artworkHeightMm: artworkHeightMm,
+      showMarks: showMarks,
+      artworkImage: image,
+    );
+  }
 
   @override
   bool operator ==(Object other) {
@@ -36,7 +57,8 @@ final class FilmPageScene {
             other.artworkYmm == artworkYmm &&
             other.artworkWidthMm == artworkWidthMm &&
             other.artworkHeightMm == artworkHeightMm &&
-            other.showMarks == showMarks;
+            other.showMarks == showMarks &&
+            identical(other.artworkImage, artworkImage);
   }
 
   @override
@@ -49,6 +71,7 @@ final class FilmPageScene {
         artworkWidthMm,
         artworkHeightMm,
         showMarks,
+        artworkImage,
       );
 }
 
@@ -135,6 +158,18 @@ class _FilmPagePainter extends CustomPainter {
       artwork,
       Paint()..color = scheme.primary.withValues(alpha: 0.18),
     );
+    final image = scene.artworkImage;
+    if (image != null) {
+      canvas.save();
+      canvas.clipRect(artwork);
+      canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        artwork,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      canvas.restore();
+    }
     canvas.drawRect(
       artwork,
       Paint()

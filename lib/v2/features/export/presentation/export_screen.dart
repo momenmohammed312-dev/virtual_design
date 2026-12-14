@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +14,8 @@ import '../../job_setup/application/job_setup_notifier.dart';
 import '../../job_setup/domain/job_setup.dart' as job_domain;
 import '../../job_setup/presentation/widgets/step_rail.dart';
 import '../../plates/application/plates_notifier.dart';
+import '../../plates/domain/plate.dart';
+import '../../plates/presentation/film_preview.dart';
 import '../application/export_notifier.dart';
 import '../application/export_path_picker.dart';
 import '../domain/export_film.dart';
@@ -490,7 +493,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 640),
-                    child: FilmPagePreview(scene: scene),
+                    child: _FilmPagePreviewWithArtwork(scene: scene),
                   ),
                 ),
               ),
@@ -730,6 +733,70 @@ class _ErrorBanner extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Film page preview with the source artwork decoded into the placement
+/// rectangle, so the page shows the design instead of an empty box.
+class _FilmPagePreviewWithArtwork extends ConsumerStatefulWidget {
+  const _FilmPagePreviewWithArtwork({required this.scene});
+
+  final FilmPageScene scene;
+
+  @override
+  ConsumerState<_FilmPagePreviewWithArtwork> createState() =>
+      _FilmPagePreviewWithArtworkState();
+}
+
+class _FilmPagePreviewWithArtworkState
+    extends ConsumerState<_FilmPagePreviewWithArtwork> {
+  ui.Image? _image;
+  Uint8List? _seenRgba;
+  int _generation = 0;
+
+  @override
+  void dispose() {
+    _image?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _decode(Uint8List rgba, int width, int height) async {
+    final generation = ++_generation;
+    final previous = _image;
+    try {
+      final image = await decodePlateProxy(
+        PlateProxy(width: width, height: height, rgbaBytes: rgba),
+      );
+      if (!mounted || generation != _generation) {
+        image.dispose();
+        return;
+      }
+      setState(() => _image = image);
+      if (previous != null) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => previous.dispose(),
+        );
+      }
+    } on Object {
+      // Geometry-only preview remains valid without the artwork image.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final artwork = ref.watch(artworkProvider).value;
+    final rgba = artwork?.rgbaBytes;
+    if (!identical(rgba, _seenRgba)) {
+      _seenRgba = rgba;
+      if (rgba == null) {
+        _image = null;
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _decode(rgba, artwork!.previewWidth, artwork.previewHeight),
+        );
+      }
+    }
+    return FilmPagePreview(scene: widget.scene.withImage(_image));
   }
 }
 

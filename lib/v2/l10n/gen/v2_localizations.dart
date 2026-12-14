@@ -1056,7 +1056,7 @@ abstract class V2Localizations {
   /// No description provided for @exportPreviewHint.
   ///
   /// In ar, this message translates to:
-  /// **'هندسة الصفحة فقط — تُرسم كما ستُكتب في الملف.'**
+  /// **'معاينة الصفحة مع العمل الفني كما سيُكتب في الملف.'**
   String get exportPreviewHint;
 
   /// No description provided for @separationColorsTitle.

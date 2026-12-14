@@ -527,7 +527,7 @@ class V2LocalizationsEn extends V2Localizations {
 
   @override
   String get exportPreviewHint =>
-      'Page geometry only — drawn exactly as written to the file.';
+      'Page preview with the artwork exactly as written to the file.';
 
   @override
   String get separationColorsTitle => 'Separation colours';

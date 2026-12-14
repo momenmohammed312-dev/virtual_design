@@ -7,6 +7,8 @@
 #include "mask/plate_store.h"
 #include "separation/screen_optimizer.h"
 #include "separation/separation_engine.h"
+
+#include <opencv2/imgproc.hpp>
 #include "pdf/libharu_writer.h"
 #include "pdf/pdf_writer.h"
 
@@ -735,7 +737,13 @@ PPStatus parse_separate_params(const char* params_json, SeparateParams& params) 
 /**
  * Single-plate threshold separation (Image Trace "Black and White" mode,
  * RESEARCH-004 D-02): ink where the pixel is visible and its L* is at or
- * below [threshold_l_star]; the plate centre is the mean Lab of the ink.
+ * below [threshold_l_star] (or at/above it when [invert]); the plate centre
+ * is the mean Lab of the ink.
+ *
+ * Edges are smoothed before binarizing: the L* channel is upscaled x4
+ * (capped by a pixel budget), Gaussian-smoothed, thresholded, then the ink
+ * mask is area-downscaled and re-binarized at 50%, which removes most of
+ * the source staircase on curves (reference-prototype recipe).
  */
 pp::SeparationResult build_threshold_result(const pp::LabImage& lab,
                                              const std::vector<uint8_t>& alpha,
@@ -749,23 +757,94 @@ pp::SeparationResult build_threshold_result(const pp::LabImage& lab,
 
     const bool has_alpha = !alpha.empty();
     const double limit = static_cast<double>(threshold_l_star);
+
+    uint32_t factor = 4;
+    while (factor > 1U &&
+           static_cast<uint64_t>(lab.width) * factor *
+                   (static_cast<uint64_t>(lab.height) * factor) >
+               250'000'000ULL) {
+        factor /= 2U;
+    }
+
+    std::vector<uint8_t> ink_mask(pixel_count, 0);
+    if (factor == 1U) {
+        for (size_t i = 0; i < pixel_count; ++i) {
+            if (has_alpha && alpha[i] == 0) {
+                continue;
+            }
+            const double lightness =
+                static_cast<double>(lab.pixels.data()[i * 3U]);
+            if (invert ? lightness >= limit : lightness <= limit) {
+                ink_mask[i] = 255;
+            }
+        }
+    } else {
+        cv::Mat lightness(static_cast<int>(lab.height),
+                          static_cast<int>(lab.width), CV_32FC1);
+        for (size_t i = 0; i < pixel_count; ++i) {
+            lightness.at<float>(static_cast<int>(i / lab.width),
+                                static_cast<int>(i % lab.width)) =
+                lab.pixels.data()[i * 3U];
+        }
+        cv::Mat big;
+        cv::resize(lightness, big,
+                   cv::Size(static_cast<int>(lab.width * factor),
+                            static_cast<int>(lab.height * factor)),
+                   0, 0, cv::INTER_CUBIC);
+        cv::GaussianBlur(big, big, cv::Size(0, 0), 0.45 * factor);
+
+        cv::Mat alpha_big;
+        if (has_alpha) {
+            cv::Mat alpha_mat(static_cast<int>(lab.height),
+                              static_cast<int>(lab.width), CV_8UC1,
+                              const_cast<uint8_t*>(alpha.data()));
+            cv::resize(alpha_mat, alpha_big, big.size(), 0, 0,
+                       cv::INTER_NEAREST);
+        }
+
+        cv::Mat ink_big(big.rows, big.cols, CV_8UC1, cv::Scalar(0));
+        for (int y = 0; y < big.rows; ++y) {
+            const float* row = big.ptr<float>(y);
+            uint8_t* ink_row = ink_big.ptr<uint8_t>(y);
+            const uint8_t* alpha_row =
+                has_alpha ? alpha_big.ptr<uint8_t>(y) : nullptr;
+            for (int x = 0; x < big.cols; ++x) {
+                if (alpha_row != nullptr && alpha_row[x] == 0) {
+                    continue;
+                }
+                const double value = static_cast<double>(row[x]);
+                if (invert ? value >= limit : value <= limit) {
+                    ink_row[x] = 255;
+                }
+            }
+        }
+
+        cv::Mat ink_small;
+        cv::resize(ink_big, ink_small,
+                   cv::Size(static_cast<int>(lab.width),
+                            static_cast<int>(lab.height)),
+                   0, 0, cv::INTER_AREA);
+        for (size_t i = 0; i < pixel_count; ++i) {
+            if (ink_small.ptr<uint8_t>(static_cast<int>(i / lab.width))
+                               [static_cast<int>(i % lab.width)] > 127) {
+                ink_mask[i] = 255;
+            }
+        }
+    }
+
     double sum_l = 0.0;
     double sum_a = 0.0;
     double sum_b = 0.0;
     uint64_t ink_pixels = 0;
     for (size_t i = 0; i < pixel_count; ++i) {
-        if (has_alpha && alpha[i] == 0) {
+        if (ink_mask[i] != 255) {
             continue;
         }
-        const float* pixel = lab.pixels.data() + i * 3U;
-        const double lightness = static_cast<double>(pixel[0]);
-        if (invert ? lightness >= limit : lightness <= limit) {
-            result.labels[i] = 0;
-            sum_l += static_cast<double>(pixel[0]);
-            sum_a += static_cast<double>(pixel[1]);
-            sum_b += static_cast<double>(pixel[2]);
-            ++ink_pixels;
-        }
+        result.labels[i] = 0;
+        sum_l += static_cast<double>(lab.pixels.data()[i * 3U]);
+        sum_a += static_cast<double>(lab.pixels.data()[i * 3U + 1U]);
+        sum_b += static_cast<double>(lab.pixels.data()[i * 3U + 2U]);
+        ++ink_pixels;
     }
     result.background_pixels = static_cast<uint64_t>(pixel_count) - ink_pixels;
     if (ink_pixels > 0) {

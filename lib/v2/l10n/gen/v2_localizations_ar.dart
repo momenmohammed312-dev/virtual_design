@@ -522,7 +522,7 @@ class V2LocalizationsAr extends V2Localizations {
 
   @override
   String get exportPreviewHint =>
-      'هندسة الصفحة فقط — تُرسم كما ستُكتب في الملف.';
+      'معاينة الصفحة مع العمل الفني كما سيُكتب في الملف.';
 
   @override
   String get separationColorsTitle => 'عدد ألوان الفصل';

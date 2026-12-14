@@ -164,7 +164,7 @@
   "exportLimit": "The specification exceeds safety limits.",
   "exportFailed": "Export failed.",
   "exportPreviewTitle": "Film page preview",
-  "exportPreviewHint": "Page geometry only — drawn exactly as written to the file.",
+  "exportPreviewHint": "Page preview with the artwork exactly as written to the file.",
   "separationColorsTitle": "Separation colours",
   "separationColorsAuto": "Auto",
   "separationColorsHint": "Maximum number of plates. 1 colour + threshold suits single-colour logos and text.",
