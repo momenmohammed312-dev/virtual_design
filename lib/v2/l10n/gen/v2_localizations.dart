@@ -1083,6 +1083,12 @@ abstract class V2Localizations {
   /// **'عتبة اللون الواحد (L*)'**
   String get separationThresholdLabel;
 
+  /// No description provided for @thresholdPreviewHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'معاينة تقريبية أثناء السحب — النتيجة النهائية بالدقة الكاملة عند الإفلات.'**
+  String get thresholdPreviewHint;
+
   /// No description provided for @optimizerExplain.
   ///
   /// In ar, this message translates to:

@@ -1,14 +1,18 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/app_locale.dart';
 import '../../../core/format.dart';
 import '../../../core/l10n_ext.dart';
+import '../../artwork/application/artwork_notifier.dart';
 import '../../export/presentation/export_screen.dart';
 import '../../job_setup/presentation/widgets/step_rail.dart';
 import '../application/plates_notifier.dart';
 import '../domain/plate.dart';
 import '../domain/plate_command.dart';
+import '../domain/threshold_preview.dart';
 import 'film_preview.dart';
 import 'screen_optimizer_card.dart';
 
@@ -166,11 +170,15 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
 
   List<Widget> _sidebarChildren(PlatesState state) {
     final selected = state.selectedPlate;
+    final artworkPreview = ref.watch(artworkProvider).value;
     return <Widget>[
       _SeparationColorsCard(
         colors: state.colors,
         threshold: state.threshold ?? 90,
         busy: state.busy,
+        previewRgba: artworkPreview?.rgbaBytes,
+        previewWidth: artworkPreview?.previewWidth,
+        previewHeight: artworkPreview?.previewHeight,
         onChanged: (colors, threshold) =>
             ref.read(platesProvider.notifier).setColorCount(
                   colors,
@@ -1018,6 +1026,9 @@ class _SeparationColorsCard extends StatefulWidget {
     required this.colors,
     required this.threshold,
     required this.busy,
+    required this.previewRgba,
+    required this.previewWidth,
+    required this.previewHeight,
     required this.onChanged,
   });
 
@@ -1029,6 +1040,11 @@ class _SeparationColorsCard extends StatefulWidget {
 
   final bool busy;
 
+  /// Artwork proxy pixels for the live threshold preview (null = none).
+  final Uint8List? previewRgba;
+  final int? previewWidth;
+  final int? previewHeight;
+
   final void Function(int? colors, int? threshold) onChanged;
 
   @override
@@ -1037,11 +1053,15 @@ class _SeparationColorsCard extends StatefulWidget {
 
 class _SeparationColorsCardState extends State<_SeparationColorsCard> {
   late double _threshold;
+  PlateProxy? _previewProxy;
 
   @override
   void initState() {
     super.initState();
     _threshold = widget.threshold.toDouble();
+    if (widget.colors == 1) {
+      _refreshPreview();
+    }
   }
 
   @override
@@ -1050,6 +1070,39 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
     if (oldWidget.threshold != widget.threshold) {
       _threshold = widget.threshold.toDouble();
     }
+    if (widget.colors == 1 &&
+        (oldWidget.colors != 1 ||
+            !identical(oldWidget.previewRgba, widget.previewRgba))) {
+      _refreshPreview();
+    }
+  }
+
+  void _refreshPreview() {
+    final rgba = widget.previewRgba;
+    final width = widget.previewWidth;
+    final height = widget.previewHeight;
+    if (rgba == null || width == null || height == null) {
+      _previewProxy = null;
+      return;
+    }
+    final result = applyInkThresholdPreview(
+      rgba,
+      width,
+      height,
+      _threshold.round(),
+    );
+    _previewProxy = PlateProxy(
+      width: result.width,
+      height: result.height,
+      rgbaBytes: result.bytes,
+    );
+  }
+
+  void _onSliderChanged(double value) {
+    setState(() {
+      _threshold = value;
+      _refreshPreview();
+    });
   }
 
   @override
@@ -1124,13 +1177,32 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
                 max: 100,
                 divisions: 100,
                 label: '${_threshold.round()}',
-                onChanged: widget.busy
-                    ? null
-                    : (value) => setState(() => _threshold = value),
+                onChanged: widget.busy ? null : _onSliderChanged,
                 onChangeEnd: widget.busy
                     ? null
                     : (value) => widget.onChanged(1, value.round()),
               ),
+              if (_previewProxy != null) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 180,
+                  child: InteractiveViewer(
+                    minScale: 0.5,
+                    maxScale: 4.0,
+                    child: FilmPreview(
+                      proxy: _previewProxy!,
+                      negative: false,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  l10n.thresholdPreviewHint,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ],
           ],
         ),

@@ -169,6 +169,7 @@
   "separationColorsAuto": "Auto",
   "separationColorsHint": "Maximum number of plates. 1 colour + threshold suits single-colour logos and text.",
   "separationThresholdLabel": "Single-ink threshold (L*)",
+  "thresholdPreviewHint": "Approximate preview while dragging — the final result uses full resolution on release.",
   "optimizerExplain": "The optimizer only suggests merging plates whose colours are very close. This number is the colour-distance limit (ΔE) — not a plate count. Higher values merge more and distort more; stay near 6 unless you know why.",
   "optimizerFarWarning": "Distant colours — merging will distort the artwork.",
   "commandCardHint": "Type a command",
