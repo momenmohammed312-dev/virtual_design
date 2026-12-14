@@ -10,8 +10,9 @@ import '../domain/plate.dart';
 abstract interface class PlateRepository {
   /// Imports [sourcePath], separates it, and returns the new plate list.
   ///
-  /// [colors] caps the palette (1..16; null = engine default) and
-  /// [threshold] (0..100, L* cutoff) applies only with `colors` == 1.
+  /// [colors] caps the palette (1..16; null = engine default),
+  /// [threshold] (0..100, L* cutoff) applies only with `colors` == 1, and
+  /// [invert] treats the dark background as substrate (light-on-dark art).
   /// [onProgress] is invoked on the main isolate while native work runs.
   /// Throws [PlateCancelled] when [cancelSeparation] stops the job.
   Future<List<Plate>> separate(
@@ -19,6 +20,7 @@ abstract interface class PlateRepository {
     void Function(PlateProgress progress)? onProgress,
     int? colors,
     int? threshold,
+    bool? invert,
   });
 
   /// Returns the display-only RGBA8 proxy of [plateId].

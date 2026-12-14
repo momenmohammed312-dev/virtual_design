@@ -663,6 +663,8 @@ struct SeparateParams {
     uint32_t colors = 0;
     bool has_threshold = false;
     uint32_t threshold = 0;
+    bool has_invert = false;
+    bool invert = false;
 };
 
 PPStatus parse_separate_params(const char* params_json, SeparateParams& params) {
@@ -707,6 +709,14 @@ PPStatus parse_separate_params(const char* params_json, SeparateParams& params) 
             }
             params.has_threshold = true;
             params.threshold = threshold;
+        } else if (key == "invert") {
+            if (value.type != SpecValueType::boolean) {
+                return pp::fail(
+                    PP_ERR_INVALID_ARG,
+                    "pp_project_separate: invert must be a boolean");
+            }
+            params.has_invert = true;
+            params.invert = value.boolean;
         } else {
             return pp::fail(PP_ERR_INVALID_ARG,
                             ("pp_project_separate: unknown params_json key '" + key +
@@ -729,7 +739,8 @@ PPStatus parse_separate_params(const char* params_json, SeparateParams& params) 
  */
 pp::SeparationResult build_threshold_result(const pp::LabImage& lab,
                                              const std::vector<uint8_t>& alpha,
-                                             uint32_t threshold_l_star) {
+                                             uint32_t threshold_l_star,
+                                             bool invert) {
     pp::SeparationResult result;
     result.width = lab.width;
     result.height = lab.height;
@@ -747,7 +758,8 @@ pp::SeparationResult build_threshold_result(const pp::LabImage& lab,
             continue;
         }
         const float* pixel = lab.pixels.data() + i * 3U;
-        if (static_cast<double>(pixel[0]) <= limit) {
+        const double lightness = static_cast<double>(pixel[0]);
+        if (invert ? lightness >= limit : lightness <= limit) {
             result.labels[i] = 0;
             sum_l += static_cast<double>(pixel[0]);
             sum_a += static_cast<double>(pixel[1]);
@@ -848,12 +860,14 @@ PPStatus run_separation(PPProject_T& project, const SeparateParams& params,
     report_progress(cb, job, 0.35F, kStageSeparateCluster, user_data);
     pp::SeparationResult result;
     if (params.has_threshold) {
-        result = build_threshold_result(lab, alpha, params.threshold);
+        result = build_threshold_result(lab, alpha, params.threshold,
+                                        params.invert);
     } else {
         pp::SeparationOptions options;
         if (params.has_colors) {
             options.max_colors = params.colors;
         }
+        options.invert_substrate = params.invert;
         result = pp::SeparationEngine::separate(lab, alpha, options);
     }
     job.progress.store(0.7F, std::memory_order_relaxed);
@@ -906,6 +920,7 @@ PPStatus run_separation(PPProject_T& project, const SeparateParams& params,
     project.sep_colors = params.colors;
     project.sep_has_threshold = params.has_threshold;
     project.sep_threshold = params.threshold;
+    project.sep_invert = params.invert;
     job.progress.store(1.0F, std::memory_order_relaxed);
     report_progress(cb, job, 1.0F, kStageDone, user_data);
     return PP_OK;
@@ -924,7 +939,7 @@ PPStatus run_reseparate_command(
     bool record_undo, std::string& result_json) {
     const bool is_threshold = name == "set_threshold";
     for (const auto& entry : fields) {
-        const bool allowed = entry.first == "name" ||
+        const bool allowed = entry.first == "name" || entry.first == "invert" ||
                              (is_threshold ? entry.first == "threshold"
                                            : entry.first == "colors");
         if (!allowed) {
@@ -957,6 +972,16 @@ PPStatus run_reseparate_command(
         next.colors = colors;
     }
 
+    const SpecValue* invert_value = find_spec_field(fields, "invert");
+    if (invert_value != nullptr) {
+        if (invert_value->type != SpecValueType::boolean) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "command: invert must be a boolean");
+        }
+        next.has_invert = true;
+        next.invert = invert_value->boolean;
+    }
+
     if (!project.image || project.image->empty()) {
         return pp::fail(PP_ERR_INVALID_ARG, "command: no image imported");
     }
@@ -965,15 +990,17 @@ PPStatus run_reseparate_command(
                          (next.has_colors && next.colors != project.sep_colors) ||
                          next.has_threshold != project.sep_has_threshold ||
                          (next.has_threshold &&
-                          next.threshold != project.sep_threshold);
+                          next.threshold != project.sep_threshold) ||
+                         next.invert != project.sep_invert;
+    const std::string invert_suffix = project.sep_invert ? ",\"invert\":true" : "";
     std::string inverse;
     if (project.sep_has_threshold) {
         inverse = "{\"name\":\"set_threshold\",\"threshold\":" +
-                  std::to_string(project.sep_threshold) + "}";
+                  std::to_string(project.sep_threshold) + invert_suffix + "}";
     } else {
         inverse = "{\"name\":\"set_color_count\",\"colors\":" +
                   std::to_string(project.sep_has_colors ? project.sep_colors : 0U) +
-                  "}";
+                  invert_suffix + "}";
     }
 
     PPJob_T& job = project.job;
@@ -997,6 +1024,8 @@ PPStatus run_reseparate_command(
                   std::to_string(project.sep_has_threshold
                                      ? static_cast<int>(project.sep_threshold)
                                      : -1) +
+                  ",\"invert\":" +
+                  std::string(project.sep_invert ? "true" : "false") +
                   ",\"mask_hash\":\"" + hash + "\"}";
     return PP_OK;
 }
@@ -1155,6 +1184,7 @@ PPStatus PP_CALL pp_project_import(PPProjectHandle project,
         project->sep_colors = 0;
         project->sep_has_threshold = false;
         project->sep_threshold = 0;
+        project->sep_invert = false;
 
         job.progress.store(1.0F, std::memory_order_relaxed);
         report_progress(cb, job, 1.0F, kStageDone, user_data);

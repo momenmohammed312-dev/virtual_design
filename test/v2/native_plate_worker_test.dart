@@ -74,6 +74,16 @@ void main() {
           .separate(paletteFile.path, colors: 1, threshold: 90)
           .timeout(const Duration(seconds: 30));
       expect(thresholded, hasLength(1));
+
+      final inverted = await repo
+          .separate(
+            paletteFile.path,
+            colors: 1,
+            threshold: 50,
+            invert: true,
+          )
+          .timeout(const Duration(seconds: 30));
+      expect(inverted, hasLength(1));
     });
 
     test('executes a typed command and undoes it with the same mask hash',

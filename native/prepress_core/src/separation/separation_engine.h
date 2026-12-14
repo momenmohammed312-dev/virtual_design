@@ -24,6 +24,12 @@ struct SeparationOptions {
 
     /** Pixels near white are treated as substrate, not ink. */
     bool ignore_white = true;
+    /**
+     * Treat near-black pixels as substrate instead of near-white (light
+     * design on a dark background). The near-black test mirrors the white
+     * one at the opposite end of L*.
+     */
+    bool invert_substrate = false;
     /** Near-white test: L* >= white_lightness and chroma <= white_chroma. */
     double white_lightness = 93.0;
     double white_chroma = 6.0;

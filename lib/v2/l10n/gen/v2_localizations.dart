@@ -1089,6 +1089,18 @@ abstract class V2Localizations {
   /// **'معاينة تقريبية أثناء السحب — النتيجة النهائية بالدقة الكاملة عند الإفلات.'**
   String get thresholdPreviewHint;
 
+  /// No description provided for @invertColorsLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'عكس الألوان (تصميم فاتح على خلفية غامقة)'**
+  String get invertColorsLabel;
+
+  /// No description provided for @invertColorsHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'الخلفية الغامقة تصبح فارغة والأجزاء الفاتحة هي الحبر.'**
+  String get invertColorsHint;
+
   /// No description provided for @optimizerExplain.
   ///
   /// In ar, this message translates to:

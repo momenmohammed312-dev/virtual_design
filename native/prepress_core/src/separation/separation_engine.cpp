@@ -28,6 +28,16 @@ constexpr double kInfinity = std::numeric_limits<double>::infinity();
            chroma(color) <= options.white_chroma;
 }
 
+/** Substrate test honouring `invert_substrate` (near-black when inverted). */
+[[nodiscard]] bool is_substrate(const LabColor& color,
+                                const SeparationOptions& options) noexcept {
+    if (options.invert_substrate) {
+        return color.l <= (100.0 - options.white_lightness) &&
+               chroma(color) <= options.white_chroma;
+    }
+    return is_near_white(color, options);
+}
+
 [[nodiscard]] double squared_distance(const LabColor& first,
                                       const LabColor& second) noexcept {
     const double dl = first.l - second.l;
@@ -180,7 +190,7 @@ SeparationResult SeparationEngine::separate(
         if (!is_visible(i)) {
             continue;
         }
-        if (options.ignore_white && is_near_white(color_at(i), options)) {
+        if (options.ignore_white && is_substrate(color_at(i), options)) {
             continue;
         }
         ++candidate_count;
@@ -204,7 +214,7 @@ SeparationResult SeparationEngine::separate(
         if (!is_visible(i)) {
             continue;
         }
-        if (options.ignore_white && is_near_white(color_at(i), options)) {
+        if (options.ignore_white && is_substrate(color_at(i), options)) {
             continue;
         }
         if (eligible % stride == 0) {
@@ -341,7 +351,7 @@ SeparationResult SeparationEngine::separate(
             if (labels[i] < 0) {
                 continue;
             }
-            if (is_near_white(color_at(i), options)) {
+            if (is_substrate(color_at(i), options)) {
                 sorted_counts[static_cast<size_t>(labels[i])] -= 1;
                 labels[i] = -1;
             }

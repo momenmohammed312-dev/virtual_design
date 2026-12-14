@@ -63,17 +63,24 @@ void main() {
       final notifier = container.read(platesProvider.notifier);
 
       await notifier.separate('C:/designs/logo.png');
-      await notifier.setColorCount(1, threshold: 90);
+      await notifier.setColorCount(1, threshold: 90, invert: true);
 
       expect(repository.separateCalls, 2);
       expect(repository.lastColors, 1);
       expect(repository.lastThreshold, 90);
+      expect(repository.lastInvert, isTrue);
       final state = container.read(platesProvider);
       expect(state.colors, 1);
       expect(state.threshold, 90);
+      expect(state.invert, isTrue);
 
       // The same choice again is a no-op without force.
-      await notifier.separate('C:/designs/logo.png', colors: 1, threshold: 90);
+      await notifier.separate(
+        'C:/designs/logo.png',
+        colors: 1,
+        threshold: 90,
+        invert: true,
+      );
       expect(repository.separateCalls, 2);
     });
 
@@ -320,6 +327,7 @@ class _FakePlateRepository implements PlateRepository {
   String? lastPath;
   int? lastColors;
   int? lastThreshold;
+  bool? lastInvert;
   PlateOptimizeOptions? lastOptimizeOptions;
   Completer<List<Plate>>? separateCompleter;
   Object? separateError;
@@ -354,11 +362,13 @@ class _FakePlateRepository implements PlateRepository {
     void Function(PlateProgress progress)? onProgress,
     int? colors,
     int? threshold,
+    bool? invert,
   }) {
     separateCalls++;
     lastPath = sourcePath;
     lastColors = colors;
     lastThreshold = threshold;
+    lastInvert = invert;
     onProgress?.call(
       const PlateProgress(jobId: 1, progress: 0.5, stage: 4),
     );

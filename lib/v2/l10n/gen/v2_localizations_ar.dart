@@ -542,6 +542,13 @@ class V2LocalizationsAr extends V2Localizations {
       'معاينة تقريبية أثناء السحب — النتيجة النهائية بالدقة الكاملة عند الإفلات.';
 
   @override
+  String get invertColorsLabel => 'عكس الألوان (تصميم فاتح على خلفية غامقة)';
+
+  @override
+  String get invertColorsHint =>
+      'الخلفية الغامقة تصبح فارغة والأجزاء الفاتحة هي الحبر.';
+
+  @override
   String get optimizerExplain =>
       'التحسين يقترح دمج الشبلونات ذات الألوان شديدة التقارب فقط. الرقم هنا حدّ تشابه الألوان (ΔE) — وليس عدد الشبلونات. كلما كبر دمّج أكثر وشوّه أكثر؛ ابقَ عند 6 ما لم تعرف لماذا.';
 

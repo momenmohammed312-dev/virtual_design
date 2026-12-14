@@ -71,6 +71,22 @@ void main() {
       expect(result.bytes[4], 255);
     });
 
+    test('inverted preview inks light pixels instead', () {
+      final result = applyInkThresholdPreview(
+        _rgba(<(int, int, int, int)>[
+          (255, 255, 255, 255),
+          (0, 0, 0, 255),
+        ]),
+        2,
+        1,
+        90,
+        invert: true,
+      );
+
+      expect(result.bytes[0], 26);
+      expect(result.bytes[4], 255);
+    });
+
     test('wide previews are sampled at stride 2', () {
       final pixels = List<(int, int, int, int)>.filled(
         1000,

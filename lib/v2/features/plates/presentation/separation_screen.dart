@@ -175,14 +175,16 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
       _SeparationColorsCard(
         colors: state.colors,
         threshold: state.threshold ?? 90,
+        invert: state.invert ?? false,
         busy: state.busy,
         previewRgba: artworkPreview?.rgbaBytes,
         previewWidth: artworkPreview?.previewWidth,
         previewHeight: artworkPreview?.previewHeight,
-        onChanged: (colors, threshold) =>
+        onChanged: (colors, threshold, invert) =>
             ref.read(platesProvider.notifier).setColorCount(
                   colors,
                   threshold: threshold,
+                  invert: invert,
                 ),
       ),
       const SizedBox(height: 16),
@@ -1025,6 +1027,7 @@ class _SeparationColorsCard extends StatefulWidget {
   const _SeparationColorsCard({
     required this.colors,
     required this.threshold,
+    required this.invert,
     required this.busy,
     required this.previewRgba,
     required this.previewWidth,
@@ -1038,6 +1041,9 @@ class _SeparationColorsCard extends StatefulWidget {
   /// Last single-ink threshold (0..100 L*); seeds the slider.
   final int threshold;
 
+  /// True when the dark background counts as substrate (light-on-dark art).
+  final bool invert;
+
   final bool busy;
 
   /// Artwork proxy pixels for the live threshold preview (null = none).
@@ -1045,7 +1051,7 @@ class _SeparationColorsCard extends StatefulWidget {
   final int? previewWidth;
   final int? previewHeight;
 
-  final void Function(int? colors, int? threshold) onChanged;
+  final void Function(int? colors, int? threshold, bool invert) onChanged;
 
   @override
   State<_SeparationColorsCard> createState() => _SeparationColorsCardState();
@@ -1072,6 +1078,7 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
     }
     if (widget.colors == 1 &&
         (oldWidget.colors != 1 ||
+            oldWidget.invert != widget.invert ||
             !identical(oldWidget.previewRgba, widget.previewRgba))) {
       _refreshPreview();
     }
@@ -1090,6 +1097,7 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
       width,
       height,
       _threshold.round(),
+      invert: widget.invert,
     );
     _previewProxy = PlateProxy(
       width: result.width,
@@ -1155,9 +1163,23 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
                         : (_) => widget.onChanged(
                               value,
                               value == 1 ? _threshold.round() : null,
+                              widget.invert,
                             ),
                   ),
               ],
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.invertColorsLabel),
+              subtitle: Text(l10n.invertColorsHint),
+              value: widget.invert,
+              onChanged: widget.busy
+                  ? null
+                  : (value) => widget.onChanged(
+                        widget.colors,
+                        widget.colors == 1 ? _threshold.round() : null,
+                        value,
+                      ),
             ),
             if (widget.colors == 1) ...[
               const SizedBox(height: 16),
@@ -1180,7 +1202,8 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
                 onChanged: widget.busy ? null : _onSliderChanged,
                 onChangeEnd: widget.busy
                     ? null
-                    : (value) => widget.onChanged(1, value.round()),
+                    : (value) =>
+                        widget.onChanged(1, value.round(), widget.invert),
               ),
               if (_previewProxy != null) ...[
                 const SizedBox(height: 8),

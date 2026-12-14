@@ -11,8 +11,9 @@ import 'dart:typed_data';
   Uint8List rgba,
   int width,
   int height,
-  int thresholdLStar,
-) {
+  int thresholdLStar, {
+  bool invert = false,
+}) {
   final stride = width > 900 ? 2 : 1;
   final outWidth = (width + stride - 1) ~/ stride;
   final outHeight = (height + stride - 1) ~/ stride;
@@ -30,7 +31,7 @@ import 'dart:typed_data';
         final luma = 0.2126 * rgba[src] +
             0.7152 * rgba[src + 1] +
             0.0722 * rgba[src + 2];
-        ink = luma <= grayLimit;
+        ink = invert ? luma >= grayLimit : luma <= grayLimit;
       }
       if (ink) {
         out[outIndex] = 26;

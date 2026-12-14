@@ -90,6 +90,7 @@ struct PPProject_T {
     uint32_t sep_colors = 0;
     bool sep_has_threshold = false;
     uint32_t sep_threshold = 0;
+    bool sep_invert = false;
 };
 
 /**

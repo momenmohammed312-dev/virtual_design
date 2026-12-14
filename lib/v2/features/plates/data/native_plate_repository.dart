@@ -52,6 +52,7 @@ final class NativePlateRepository
     void Function(PlateProgress progress)? onProgress,
     int? colors,
     int? threshold,
+    bool? invert,
   }) async {
     _cancelRequested = false;
     _cancelTimer?.cancel();
@@ -101,11 +102,12 @@ final class NativePlateRepository
 
     try {
       final worker = await _ensureWorker();
-      final paramsJson = (colors == null && threshold == null)
+      final paramsJson = (colors == null && threshold == null && invert == null)
           ? '{}'
           : jsonEncode(<String, Object?>{
               if (colors != null) 'colors': colors,
               if (threshold != null) 'threshold': threshold,
+              if (invert != null) 'invert': invert,
             });
       final data = await worker.request('separate', <String, Object?>{
         'path': sourcePath,

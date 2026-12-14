@@ -492,6 +492,40 @@ int main(int argc, char** argv) {
                  PP_ERR_INVALID_ARG,
                  "set_color_count rejects colors above 16");
 
+    // Inverted substrate: light pixels become ink (light-on-dark artwork).
+    check_status(pp_project_execute_command(
+                     project,
+                     "{\"name\":\"set_threshold\",\"threshold\":50,"
+                     "\"invert\":true}",
+                     result_buf, sizeof(result_buf)),
+                 PP_OK, "execute_command inverted set_threshold");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after inverted threshold");
+    check(plate_count == 1, "inverted threshold leaves one plate");
+    check_status(pp_project_execute_command(
+                     project,
+                     "{\"name\":\"set_color_count\",\"colors\":2,"
+                     "\"invert\":true}",
+                     result_buf, sizeof(result_buf)),
+                 PP_OK, "execute_command inverted set_color_count");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after inverted colors");
+    check(plate_count >= 1 && plate_count <= 2,
+          "inverted colors stays within the cap");
+    check_status(pp_project_command_undo(project, result_buf,
+                                         sizeof(result_buf)),
+                 PP_OK, "undo inverted colors to inverted threshold");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after first inverted undo");
+    check(plate_count == 1, "undo returned to the inverted threshold plate");
+    check_status(pp_project_command_undo(project, result_buf,
+                                         sizeof(result_buf)),
+                 PP_OK, "undo inverted threshold to the default separation");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after second inverted undo");
+    check(plate_count == count_before_reseparate,
+          "inverted undos restored the previous plate count");
+
     PPPlateInfo plate{};
     plate.struct_size = sizeof(PPPlateInfo);
     plate.abi_version = PP_ABI_VERSION;

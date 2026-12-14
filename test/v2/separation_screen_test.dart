@@ -41,7 +41,14 @@ void main() {
     final repository = _FakePlateRepository();
     await _pumpScreen(tester, repository: repository, image: image!);
 
-    await tester.tap(find.byType(Switch).first);
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(PlateListPanel),
+            matching: find.byType(Switch),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
 
     expect(repository.optionsCalls, 1);
@@ -224,6 +231,7 @@ class _FakePlateRepository implements PlateRepository {
     void Function(PlateProgress progress)? onProgress,
     int? colors,
     int? threshold,
+    bool? invert,
   }) {
     separateCalls++;
     onProgress?.call(

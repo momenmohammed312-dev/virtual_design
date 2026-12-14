@@ -547,6 +547,14 @@ class V2LocalizationsEn extends V2Localizations {
       'Approximate preview while dragging — the final result uses full resolution on release.';
 
   @override
+  String get invertColorsLabel =>
+      'Invert colours (light design on a dark background)';
+
+  @override
+  String get invertColorsHint =>
+      'The dark background becomes empty; light parts become ink.';
+
+  @override
   String get optimizerExplain =>
       'The optimizer only suggests merging plates whose colours are very close. This number is the colour-distance limit (ΔE) — not a plate count. Higher values merge more and distort more; stay near 6 unless you know why.';
 
