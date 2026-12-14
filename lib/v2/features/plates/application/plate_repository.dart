@@ -24,6 +24,19 @@ abstract interface class PlateRepository {
   /// Returns the display-only RGBA8 proxy of [plateId].
   Future<PlateProxy> readProxy(int plateId);
 
+  /// Returns every current plate (metadata only) in the live session.
+  Future<List<Plate>> readPlates();
+
+  /// Executes one typed command on the live session (C1 command layer).
+  ///
+  /// Supported names: `set_plate_enabled`, `set_color_count`,
+  /// `set_threshold`. Returns the native result map (including the
+  /// resulting mask hash). Throws [PlateFailure] on rejection.
+  Future<Map<String, Object?>> executeCommand(Map<String, Object?> command);
+
+  /// Undoes the most recent recorded command on the live session.
+  Future<Map<String, Object?>> commandUndo();
+
   /// Applies [settings] to [plateId] without re-separating and returns the
   /// updated plate.
   Future<Plate> setOptions(int plateId, PlateSettings settings);

@@ -185,6 +185,13 @@ final class NativePlateRepository
   }
 
   @override
+  Future<List<Plate>> readPlates() async {
+    final worker = await _ensureWorker();
+    final data = await worker.request('readPlates', <String, Object?>{});
+    return _platesFromData(data);
+  }
+
+  @override
   Future<Plate> setOptions(int plateId, PlateSettings settings) async {
     final worker = await _ensureWorker();
     final data = await worker.request('setOptions', <String, Object?>{
@@ -306,6 +313,7 @@ final class NativePlateRepository
   }
 
   /// Executes one typed command on the worker's live project (C1 slice).
+  @override
   Future<Map<String, Object?>> executeCommand(
     Map<String, Object?> command,
   ) async {
@@ -317,6 +325,7 @@ final class NativePlateRepository
   }
 
   /// Undoes the most recent recorded command in the worker session.
+  @override
   Future<Map<String, Object?>> commandUndo() async {
     final worker = await _ensureWorker();
     final data = await worker.request('commandUndo', <String, Object?>{});
@@ -606,6 +615,14 @@ final class _WorkerSession {
     }
   }
 
+  List<Map<String, Object?>> readPlates() {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    return _allPlates(project);
+  }
+
   Map<String, Object?> readProxy(int plateId) {
     final project = _project;
     if (project == null) {
@@ -791,6 +808,7 @@ Future<void> _plateWorkerMain(SendPort ready) async {
               message['progress']! as int,
             ),
           'proxy' => session.readProxy(message['plateId']! as int),
+          'readPlates' => session.readPlates(),
           'setOptions' => session.setOptions(
               message['plateId']! as int,
               PlateSettings(

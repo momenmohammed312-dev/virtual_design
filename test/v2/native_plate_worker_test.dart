@@ -100,6 +100,24 @@ void main() {
         throwsA(isA<PlateFailure>()),
       );
     });
+
+    test('reseparates through typed commands and undoes to the previous palette',
+        () async {
+      final before = await repo
+          .separate(paletteFile.path)
+          .timeout(const Duration(seconds: 30));
+
+      final capped = await repo.executeCommand(<String, Object?>{
+        'name': 'set_color_count',
+        'colors': 1,
+      });
+      expect(capped['plate_count'], 1);
+      expect(await repo.readPlates(), hasLength(1));
+
+      await repo.commandUndo();
+      final restored = await repo.readPlates();
+      expect(restored, hasLength(before.length));
+    });
   });
 }
 

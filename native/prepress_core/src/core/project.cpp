@@ -823,6 +823,184 @@ PPStatus run_set_plate_enabled(PPProject_T& project, uint32_t plate_id,
     return PP_OK;
 }
 
+/**
+ * Shared separation pipeline (Lab -> result -> PlateStore + meta).
+ *
+ * Used by pp_project_separate and by reseparate commands; the caller owns
+ * job setup and any command-undo bookkeeping. On success the stored
+ * separation params describe the plates now in the project.
+ */
+PPStatus run_separation(PPProject_T& project, const SeparateParams& params,
+                        PPProgressFn cb, PPJob_T& job, void* user_data) {
+    const pp::ImageBuffer& image = *project.image;
+    const std::vector<uint8_t> alpha = alpha_channel(image);
+    const uint64_t total_pixels =
+        static_cast<uint64_t>(image.width) * image.height;
+
+    report_progress(cb, job, 0.05F, kStageSeparateLab, user_data);
+    const pp::LabImage lab =
+        pp::ColorManager::rgba_to_lab(image, pp::IccProfile::srgb());
+    job.progress.store(0.35F, std::memory_order_relaxed);
+    if (job.cancelled.load(std::memory_order_relaxed)) {
+        return PP_ERR_CANCELLED;
+    }
+
+    report_progress(cb, job, 0.35F, kStageSeparateCluster, user_data);
+    pp::SeparationResult result;
+    if (params.has_threshold) {
+        result = build_threshold_result(lab, alpha, params.threshold);
+    } else {
+        pp::SeparationOptions options;
+        if (params.has_colors) {
+            options.max_colors = params.colors;
+        }
+        result = pp::SeparationEngine::separate(lab, alpha, options);
+    }
+    job.progress.store(0.7F, std::memory_order_relaxed);
+    if (job.cancelled.load(std::memory_order_relaxed)) {
+        return PP_ERR_CANCELLED;
+    }
+    if (result.plate_count() > PP_MAX_PLATES) {
+        return pp::fail(PP_ERR_LIMIT_EXCEEDED,
+                        "separation: more than PP_MAX_PLATES inks");
+    }
+
+    report_progress(cb, job, 0.7F, kStageSeparatePlates, user_data);
+    auto store = std::make_unique<pp::PlateStore>(image.width, image.height);
+    std::vector<PPPlateMeta> meta;
+    meta.reserve(result.plate_count());
+    const float plate_span =
+        result.plate_count() == 0
+            ? 0.0F
+            : 0.28F / static_cast<float>(result.plate_count());
+
+    for (size_t i = 0; i < result.plate_count(); ++i) {
+        if (job.cancelled.load(std::memory_order_relaxed)) {
+            return PP_ERR_CANCELLED;
+        }
+        std::vector<uint8_t> mask = result.plate_mask(i);
+        const uint64_t ink_pixels = static_cast<uint64_t>(
+            std::count(mask.begin(), mask.end(), static_cast<uint8_t>(255)));
+        store->add_plate(std::move(mask));
+
+        PPPlateMeta entry;
+        entry.plate_id = static_cast<uint32_t>(i);
+        entry.ink_name = default_plate_name(i);
+        entry.ink_kind = PP_PLATE_KIND_SPOT;
+        entry.ink_rgb =
+            pack_rgb(pp::ColorManager::lab_to_srgb8(result.centers[i]));
+        entry.ink_lab = result.centers[i];
+        entry.coverage_permille = coverage_permille(ink_pixels, total_pixels);
+        meta.push_back(std::move(entry));
+
+        const float progress = 0.7F + plate_span * static_cast<float>(i + 1U);
+        job.progress.store(progress, std::memory_order_relaxed);
+        report_progress(cb, job, progress, kStageSeparatePlates, user_data);
+    }
+
+    project.plates = std::move(store);
+    project.plate_meta = std::move(meta);
+    project.suggestions.clear();
+    project.merge_history.clear();
+    project.sep_has_colors = params.has_colors;
+    project.sep_colors = params.colors;
+    project.sep_has_threshold = params.has_threshold;
+    project.sep_threshold = params.threshold;
+    job.progress.store(1.0F, std::memory_order_relaxed);
+    report_progress(cb, job, 1.0F, kStageDone, user_data);
+    return PP_OK;
+}
+
+void push_command_inverse(PPProject_T& project, std::string inverse) {
+    if (project.command_undo.size() >= kCommandUndoCap) {
+        project.command_undo.erase(project.command_undo.begin());
+    }
+    project.command_undo.push_back(std::move(inverse));
+}
+
+PPStatus run_reseparate_command(
+    PPProject_T& project, const std::string& name,
+    const std::vector<std::pair<std::string, SpecValue>>& fields,
+    bool record_undo, std::string& result_json) {
+    const bool is_threshold = name == "set_threshold";
+    for (const auto& entry : fields) {
+        const bool allowed = entry.first == "name" ||
+                             (is_threshold ? entry.first == "threshold"
+                                           : entry.first == "colors");
+        if (!allowed) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            ("unknown command key '" + entry.first + "'").c_str());
+        }
+    }
+
+    SeparateParams next;
+    if (is_threshold) {
+        const SpecValue* value = find_spec_field(fields, "threshold");
+        uint32_t threshold = 0;
+        if (value == nullptr ||
+            !spec_value_as_uint32(*value, 0, 100, threshold)) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "set_threshold: threshold must be an integer in [0, 100]");
+        }
+        next.has_colors = true;
+        next.colors = 1;
+        next.has_threshold = true;
+        next.threshold = threshold;
+    } else {
+        const SpecValue* value = find_spec_field(fields, "colors");
+        uint32_t colors = 0;
+        if (value == nullptr || !spec_value_as_uint32(*value, 0, 16, colors)) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "set_color_count: colors must be an integer in [0, 16] (0 = auto)");
+        }
+        next.has_colors = colors > 0;
+        next.colors = colors;
+    }
+
+    if (!project.image || project.image->empty()) {
+        return pp::fail(PP_ERR_INVALID_ARG, "command: no image imported");
+    }
+
+    const bool changed = next.has_colors != project.sep_has_colors ||
+                         (next.has_colors && next.colors != project.sep_colors) ||
+                         next.has_threshold != project.sep_has_threshold ||
+                         (next.has_threshold &&
+                          next.threshold != project.sep_threshold);
+    std::string inverse;
+    if (project.sep_has_threshold) {
+        inverse = "{\"name\":\"set_threshold\",\"threshold\":" +
+                  std::to_string(project.sep_threshold) + "}";
+    } else {
+        inverse = "{\"name\":\"set_color_count\",\"colors\":" +
+                  std::to_string(project.sep_has_colors ? project.sep_colors : 0U) +
+                  "}";
+    }
+
+    PPJob_T& job = project.job;
+    job.id = g_next_job_id.fetch_add(1, std::memory_order_relaxed);
+    job.cancelled.store(false, std::memory_order_relaxed);
+    job.progress.store(0.0F, std::memory_order_relaxed);
+    const PPStatus status = run_separation(project, next, nullptr, job, nullptr);
+    if (status != PP_OK) {
+        return status;
+    }
+    if (record_undo && changed) {
+        push_command_inverse(project, std::move(inverse));
+    }
+
+    const std::string hash =
+        project.plate_meta.empty() ? std::string() : plate_mask_hash_hex(project, 0);
+    result_json = "{\"name\":\"" + name + "\",\"plate_count\":" +
+                  std::to_string(project.plate_meta.size()) + ",\"colors\":" +
+                  std::to_string(project.sep_has_colors ? project.sep_colors : 0U) +
+                  ",\"threshold\":" +
+                  std::to_string(project.sep_has_threshold
+                                     ? static_cast<int>(project.sep_threshold)
+                                     : -1) +
+                  ",\"mask_hash\":\"" + hash + "\"}";
+    return PP_OK;
+}
+
 PPStatus run_command_json(PPProject_T& project, const char* command_json,
                           bool record_undo, std::string& result_json) {
     SpecParser parser{std::string_view(command_json), 0};
@@ -835,6 +1013,11 @@ PPStatus run_command_json(PPProject_T& project, const char* command_json,
     if (name_value == nullptr || name_value->type != SpecValueType::text) {
         return pp::fail(PP_ERR_INVALID_ARG,
                         "command_json requires a \"name\" string");
+    }
+    if (name_value->text == "set_color_count" ||
+        name_value->text == "set_threshold") {
+        return run_reseparate_command(project, name_value->text, fields,
+                                      record_undo, result_json);
     }
     if (name_value->text != "set_plate_enabled") {
         return pp::fail(PP_ERR_INVALID_ARG,
@@ -968,6 +1151,10 @@ PPStatus PP_CALL pp_project_import(PPProjectHandle project,
         project->suggestions.clear();
         project->merge_history.clear();
         project->command_undo.clear();
+        project->sep_has_colors = false;
+        project->sep_colors = 0;
+        project->sep_has_threshold = false;
+        project->sep_threshold = 0;
 
         job.progress.store(1.0F, std::memory_order_relaxed);
         report_progress(cb, job, 1.0F, kStageDone, user_data);
@@ -1004,81 +1191,12 @@ PPStatus PP_CALL pp_project_separate(PPProjectHandle project,
         job.progress.store(0.0F, std::memory_order_relaxed);
         *out_job = &job;
 
-        const pp::ImageBuffer& image = *project->image;
-        const std::vector<uint8_t> alpha = alpha_channel(image);
-        const uint64_t total_pixels =
-            static_cast<uint64_t>(image.width) * image.height;
-
-        report_progress(cb, job, 0.05F, kStageSeparateLab, user_data);
-        const pp::LabImage lab =
-            pp::ColorManager::rgba_to_lab(image, pp::IccProfile::srgb());
-        job.progress.store(0.35F, std::memory_order_relaxed);
-        if (job.cancelled.load(std::memory_order_relaxed)) {
-            return PP_ERR_CANCELLED;
+        const PPStatus separated =
+            run_separation(*project, separate_params, cb, job, user_data);
+        if (separated != PP_OK) {
+            return separated;
         }
-
-        report_progress(cb, job, 0.35F, kStageSeparateCluster, user_data);
-        pp::SeparationResult result;
-        if (separate_params.has_threshold) {
-            result = build_threshold_result(lab, alpha, separate_params.threshold);
-        } else {
-            pp::SeparationOptions options;
-            if (separate_params.has_colors) {
-                options.max_colors = separate_params.colors;
-            }
-            result = pp::SeparationEngine::separate(lab, alpha, options);
-        }
-        job.progress.store(0.7F, std::memory_order_relaxed);
-        if (job.cancelled.load(std::memory_order_relaxed)) {
-            return PP_ERR_CANCELLED;
-        }
-        if (result.plate_count() > PP_MAX_PLATES) {
-            return pp::fail(PP_ERR_LIMIT_EXCEEDED,
-                            "pp_project_separate: more than PP_MAX_PLATES inks");
-        }
-
-        report_progress(cb, job, 0.7F, kStageSeparatePlates, user_data);
-        auto store =
-            std::make_unique<pp::PlateStore>(image.width, image.height);
-        std::vector<PPPlateMeta> meta;
-        meta.reserve(result.plate_count());
-        const float plate_span =
-            result.plate_count() == 0
-                ? 0.0F
-                : 0.28F / static_cast<float>(result.plate_count());
-
-        for (size_t i = 0; i < result.plate_count(); ++i) {
-            if (job.cancelled.load(std::memory_order_relaxed)) {
-                return PP_ERR_CANCELLED;
-            }
-            std::vector<uint8_t> mask = result.plate_mask(i);
-            const uint64_t ink_pixels = static_cast<uint64_t>(
-                std::count(mask.begin(), mask.end(), static_cast<uint8_t>(255)));
-            store->add_plate(std::move(mask));
-
-            PPPlateMeta entry;
-            entry.plate_id = static_cast<uint32_t>(i);
-            entry.ink_name = default_plate_name(i);
-            entry.ink_kind = PP_PLATE_KIND_SPOT;
-            entry.ink_rgb =
-                pack_rgb(pp::ColorManager::lab_to_srgb8(result.centers[i]));
-            entry.ink_lab = result.centers[i];
-            entry.coverage_permille = coverage_permille(ink_pixels, total_pixels);
-            meta.push_back(std::move(entry));
-
-            const float progress =
-                0.7F + plate_span * static_cast<float>(i + 1U);
-            job.progress.store(progress, std::memory_order_relaxed);
-            report_progress(cb, job, progress, kStageSeparatePlates, user_data);
-        }
-
-        project->plates = std::move(store);
-        project->plate_meta = std::move(meta);
-        project->suggestions.clear();
-        project->merge_history.clear();
         project->command_undo.clear();
-        job.progress.store(1.0F, std::memory_order_relaxed);
-        report_progress(cb, job, 1.0F, kStageDone, user_data);
         pp::set_last_error("");
         return PP_OK;
     });

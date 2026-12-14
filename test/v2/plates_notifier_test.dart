@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:virtual_design/v2/features/plates/application/plate_repository.dart';
 import 'package:virtual_design/v2/features/plates/application/plates_notifier.dart';
 import 'package:virtual_design/v2/features/plates/domain/plate.dart';
+import 'package:virtual_design/v2/features/plates/domain/plate_command.dart';
 
 void main() {
   group('PlatesNotifier', () {
@@ -74,6 +75,53 @@ void main() {
       // The same choice again is a no-op without force.
       await notifier.separate('C:/designs/logo.png', colors: 1, threshold: 90);
       expect(repository.separateCalls, 2);
+    });
+
+    test('applySentence executes the matched typed command', () async {
+      final notifier = container.read(platesProvider.notifier);
+      await notifier.separate('C:/designs/logo.png');
+
+      final outcome = await notifier.applySentence('خليها لون واحد');
+
+      expect(outcome, PlateCommandOutcome.applied);
+      expect(repository.lastExecuteCommand?['name'], 'set_color_count');
+      expect(repository.lastExecuteCommand?['colors'], 1);
+      expect(container.read(platesProvider).colors, 1);
+    });
+
+    test('applySentence disables a plate by its spoken number', () async {
+      final notifier = container.read(platesProvider.notifier);
+      await notifier.separate('C:/designs/logo.png');
+
+      final outcome = await notifier.applySentence('عطّل الشبلونة رقم ٢');
+
+      expect(outcome, PlateCommandOutcome.applied);
+      expect(repository.lastExecuteCommand?['name'], 'set_plate_enabled');
+      expect(repository.lastExecuteCommand?['plate_id'], 1);
+      expect(repository.lastExecuteCommand?['enabled'], isFalse);
+    });
+
+    test('applySentence reports no match without touching the session',
+        () async {
+      final notifier = container.read(platesProvider.notifier);
+      await notifier.separate('C:/designs/logo.png');
+
+      final outcome = await notifier.applySentence('hello world');
+
+      expect(outcome, PlateCommandOutcome.noMatch);
+      expect(repository.lastExecuteCommand, isNull);
+      expect(repository.undoCalls, 0);
+    });
+
+    test('applySentence undoes through the command stack', () async {
+      final notifier = container.read(platesProvider.notifier);
+      await notifier.separate('C:/designs/logo.png');
+      await notifier.applySentence('عطّل الشبلونة رقم ١');
+
+      final outcome = await notifier.applySentence('رجّع آخر خطوة');
+
+      expect(outcome, PlateCommandOutcome.applied);
+      expect(repository.undoCalls, 1);
     });
 
     test('publishes progress while native separation runs', () async {
@@ -324,6 +372,35 @@ class _FakePlateRepository implements PlateRepository {
       return Future<List<Plate>>.error(failure);
     }
     return Future<List<Plate>>.value(plates);
+  }
+
+  @override
+  Future<List<Plate>> readPlates() => Future<List<Plate>>.value(plates);
+
+  Map<String, Object?>? lastExecuteCommand;
+  int undoCalls = 0;
+
+  @override
+  Future<Map<String, Object?>> executeCommand(
+    Map<String, Object?> command,
+  ) async {
+    lastExecuteCommand = command;
+    return <String, Object?>{
+      'name': command['name'],
+      'plate_count': plates.length,
+      'colors': 0,
+      'threshold': -1,
+    };
+  }
+
+  @override
+  Future<Map<String, Object?>> commandUndo() async {
+    undoCalls++;
+    return <String, Object?>{
+      'name': 'set_plate_enabled',
+      'colors': 0,
+      'threshold': -1,
+    };
   }
 
   @override

@@ -84,6 +84,12 @@ struct PPProject_T {
      * recorded command exactly.
      */
     std::vector<std::string> command_undo;
+
+    /** Separation params that produced the current plates (undo source). */
+    bool sep_has_colors = false;
+    uint32_t sep_colors = 0;
+    bool sep_has_threshold = false;
+    uint32_t sep_threshold = 0;
 };
 
 /**

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/plate_repository.dart';
 import '../domain/plate.dart';
+import '../domain/plate_command.dart';
+import 'command_parser.dart';
 
 /// Sentinel that distinguishes "leave unchanged" from an explicit null.
 const Object _unset = Object();
@@ -164,7 +166,10 @@ class PlatesNotifier extends Notifier<PlatesState> {
       return;
     }
     final effectiveColors = colors ?? state.colors;
-    final effectiveThreshold = threshold ?? state.threshold;
+    // A threshold only applies to the single-ink mode; any other palette
+    // choice clears it instead of leaking the previous threshold into JSON.
+    final effectiveThreshold =
+        effectiveColors == 1 ? (threshold ?? state.threshold) : null;
     if (!force &&
         state.sourcePath == sourcePath &&
         state.plates.isNotEmpty &&
@@ -262,6 +267,113 @@ class PlatesNotifier extends Notifier<PlatesState> {
       force: true,
       colors: colors,
       threshold: threshold,
+    );
+  }
+
+  /// Parses [text] with the keyword rules and executes the matched command
+  /// on the worker session (C2 layer 1). Returns [PlateCommandOutcome.noMatch]
+  /// when no rule applies; failures land in [PlatesState.error].
+  Future<PlateCommandOutcome> applySentence(String text) async {
+    final command = PlateCommandParser.parse(text);
+    if (command == null) {
+      return PlateCommandOutcome.noMatch;
+    }
+    if (_disposed || state.busy || state.sourcePath == null) {
+      return PlateCommandOutcome.failed;
+    }
+    final repository = ref.read(plateRepositoryProvider);
+    try {
+      state = state.copyWith(busy: true, error: null, errorCode: null);
+      switch (command) {
+        case SetColorCount(:final colors):
+          await repository.executeCommand(<String, Object?>{
+            'name': 'set_color_count',
+            'colors': colors ?? 0,
+          });
+          await _refreshAfterCommand(colors: colors);
+        case SetThreshold(:final threshold):
+          await repository.executeCommand(<String, Object?>{
+            'name': 'set_threshold',
+            'threshold': threshold,
+          });
+          await _refreshAfterCommand(colors: 1, threshold: threshold);
+        case SetPlateEnabled(:final plateId, :final enabled):
+          await repository.executeCommand(<String, Object?>{
+            'name': 'set_plate_enabled',
+            'plate_id': plateId,
+            'enabled': enabled,
+          });
+          await _refreshAfterCommand();
+        case UndoLastCommand():
+          final undone = await repository.commandUndo();
+          final restoredColors = (undone['colors'] as num?)?.toInt();
+          final restoredThreshold = (undone['threshold'] as num?)?.toInt();
+          await _refreshAfterCommand(
+            colors: (restoredColors == null || restoredColors == 0)
+                ? null
+                : restoredColors,
+            threshold:
+                (restoredThreshold == null || restoredThreshold < 0)
+                    ? null
+                    : restoredThreshold,
+            reselectFirst: undone['name'] != 'set_plate_enabled',
+          );
+      }
+      if (_disposed) {
+        return PlateCommandOutcome.applied;
+      }
+      state = state.copyWith(busy: false);
+      return PlateCommandOutcome.applied;
+    } on PlateFailure catch (failure) {
+      if (!_disposed) {
+        state = state.copyWith(
+          busy: false,
+          error: failure.details,
+          errorCode: failure.code,
+        );
+      }
+      return PlateCommandOutcome.failed;
+    } on Object catch (error) {
+      if (!_disposed) {
+        state = state.copyWith(busy: false, error: error.toString());
+      }
+      return PlateCommandOutcome.failed;
+    }
+  }
+
+  /// Reloads plate metadata (and the preview when reselected) after a
+  /// native command changed the session.
+  Future<void> _refreshAfterCommand({
+    int? colors,
+    int? threshold,
+    bool reselectFirst = false,
+  }) async {
+    final repository = ref.read(plateRepositoryProvider);
+    final updated = await repository.readPlates();
+    if (_disposed) {
+      return;
+    }
+    final keepSelection = !reselectFirst &&
+        updated.any((plate) => plate.id == state.selectedPlateId);
+    final selectedId = keepSelection
+        ? state.selectedPlateId!
+        : (updated.isEmpty ? null : updated.first.id);
+    final proxy =
+        selectedId == null ? null : await repository.readProxy(selectedId);
+    if (_disposed) {
+      return;
+    }
+    state = PlatesState(
+      sourcePath: state.sourcePath,
+      colors: colors ?? state.colors,
+      threshold: threshold ?? state.threshold,
+      plates: updated,
+      selectedPlateId: selectedId,
+      proxy: proxy,
+      busy: true,
+      suggestions: state.suggestions,
+      optimizerRan: state.optimizerRan,
+      splitPlateId: state.splitPlateId,
     );
   }
 

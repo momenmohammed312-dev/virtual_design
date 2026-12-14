@@ -545,5 +545,25 @@ class V2LocalizationsAr extends V2Localizations {
   String get optimizerFarWarning => 'ألوان متباعدة — الدمج سيغيّر الشكل.';
 
   @override
+  String get commandCardHint => 'اكتب أمرًا';
+
+  @override
+  String get commandCardExample =>
+      'مثال: خليها لون واحد / عطّل الشبلونة رقم ٢ / رجّع آخر خطوة';
+
+  @override
+  String get commandRun => 'تنفيذ';
+
+  @override
+  String get commandApplied => 'تم تنفيذ الأمر';
+
+  @override
+  String get commandNoMatch =>
+      'ما فهمتش الأمر — جرّب: لون واحد، ٣ ألوان، عطّل الشبلونة رقم ٢، رجّع آخر خطوة';
+
+  @override
+  String get commandFailed => 'الأمر اترفض — شوف التفاصيل فوق';
+
+  @override
   String get dismiss => 'إغلاق';
 }

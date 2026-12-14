@@ -1095,6 +1095,42 @@ abstract class V2Localizations {
   /// **'ألوان متباعدة — الدمج سيغيّر الشكل.'**
   String get optimizerFarWarning;
 
+  /// No description provided for @commandCardHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتب أمرًا'**
+  String get commandCardHint;
+
+  /// No description provided for @commandCardExample.
+  ///
+  /// In ar, this message translates to:
+  /// **'مثال: خليها لون واحد / عطّل الشبلونة رقم ٢ / رجّع آخر خطوة'**
+  String get commandCardExample;
+
+  /// No description provided for @commandRun.
+  ///
+  /// In ar, this message translates to:
+  /// **'تنفيذ'**
+  String get commandRun;
+
+  /// No description provided for @commandApplied.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم تنفيذ الأمر'**
+  String get commandApplied;
+
+  /// No description provided for @commandNoMatch.
+  ///
+  /// In ar, this message translates to:
+  /// **'ما فهمتش الأمر — جرّب: لون واحد، ٣ ألوان، عطّل الشبلونة رقم ٢، رجّع آخر خطوة'**
+  String get commandNoMatch;
+
+  /// No description provided for @commandFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأمر اترفض — شوف التفاصيل فوق'**
+  String get commandFailed;
+
   /// No description provided for @dismiss.
   ///
   /// In ar, this message translates to:

@@ -171,5 +171,11 @@
   "separationThresholdLabel": "Single-ink threshold (L*)",
   "optimizerExplain": "The optimizer only suggests merging plates whose colours are very close. This number is the colour-distance limit (ΔE) — not a plate count. Higher values merge more and distort more; stay near 6 unless you know why.",
   "optimizerFarWarning": "Distant colours — merging will distort the artwork.",
+  "commandCardHint": "Type a command",
+  "commandCardExample": "e.g. make it one colour / disable plate 2 / undo last step",
+  "commandRun": "Run",
+  "commandApplied": "Command applied",
+  "commandNoMatch": "Command not understood — try: one colour, 3 colours, disable plate 2, undo last step",
+  "commandFailed": "Command rejected — see details above",
   "dismiss": "Dismiss"
 }

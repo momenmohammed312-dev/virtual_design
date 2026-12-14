@@ -456,6 +456,42 @@ int main(int argc, char** argv) {
                  PP_ERR_INVALID_ARG,
                  "mask_hash rejects an out-of-range plate");
 
+    // Reseparate commands: color cap + threshold, undo restores the palette.
+    const uint32_t count_before_reseparate = plate_count;
+    check_status(pp_project_execute_command(
+                     project, "{\"name\":\"set_color_count\",\"colors\":1}",
+                     result_buf, sizeof(result_buf)),
+                 PP_OK, "execute_command set_color_count=1");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after set_color_count");
+    check(plate_count == 1, "set_color_count=1 leaves one plate");
+    check_status(pp_project_command_undo(project, result_buf,
+                                         sizeof(result_buf)),
+                 PP_OK, "undo restores the previous separation");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after reseparate undo");
+    check(plate_count == count_before_reseparate,
+          "undo restored the previous plate count");
+    check_status(pp_project_execute_command(
+                     project, "{\"name\":\"set_threshold\",\"threshold\":90}",
+                     result_buf, sizeof(result_buf)),
+                 PP_OK, "execute_command set_threshold");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after set_threshold");
+    check(plate_count == 1, "set_threshold leaves one plate");
+    check_status(pp_project_command_undo(project, result_buf,
+                                         sizeof(result_buf)),
+                 PP_OK, "undo restores the separation before threshold");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after threshold undo");
+    check(plate_count == count_before_reseparate,
+          "threshold undo restored the previous plate count");
+    check_status(pp_project_execute_command(
+                     project, "{\"name\":\"set_color_count\",\"colors\":99}",
+                     result_buf, sizeof(result_buf)),
+                 PP_ERR_INVALID_ARG,
+                 "set_color_count rejects colors above 16");
+
     PPPlateInfo plate{};
     plate.struct_size = sizeof(PPPlateInfo);
     plate.abi_version = PP_ABI_VERSION;

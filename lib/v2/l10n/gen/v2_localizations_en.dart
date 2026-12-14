@@ -551,5 +551,25 @@ class V2LocalizationsEn extends V2Localizations {
       'Distant colours — merging will distort the artwork.';
 
   @override
+  String get commandCardHint => 'Type a command';
+
+  @override
+  String get commandCardExample =>
+      'e.g. make it one colour / disable plate 2 / undo last step';
+
+  @override
+  String get commandRun => 'Run';
+
+  @override
+  String get commandApplied => 'Command applied';
+
+  @override
+  String get commandNoMatch =>
+      'Command not understood — try: one colour, 3 colours, disable plate 2, undo last step';
+
+  @override
+  String get commandFailed => 'Command rejected — see details above';
+
+  @override
   String get dismiss => 'Dismiss';
 }

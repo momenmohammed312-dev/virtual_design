@@ -241,6 +241,30 @@ class _FakePlateRepository implements PlateRepository {
   }
 
   @override
+  Future<List<Plate>> readPlates() => Future<List<Plate>>.value(plates);
+
+  @override
+  Future<Map<String, Object?>> executeCommand(
+    Map<String, Object?> command,
+  ) async {
+    return <String, Object?>{
+      'name': command['name'],
+      'plate_count': plates.length,
+      'colors': 0,
+      'threshold': -1,
+    };
+  }
+
+  @override
+  Future<Map<String, Object?>> commandUndo() async {
+    return <String, Object?>{
+      'name': 'set_plate_enabled',
+      'colors': 0,
+      'threshold': -1,
+    };
+  }
+
+  @override
   Future<PlateProxy> readProxy(int plateId) {
     return Future<PlateProxy>.value(
       PlateProxy(

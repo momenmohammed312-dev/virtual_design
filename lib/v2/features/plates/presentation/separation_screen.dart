@@ -8,6 +8,7 @@ import '../../export/presentation/export_screen.dart';
 import '../../job_setup/presentation/widgets/step_rail.dart';
 import '../application/plates_notifier.dart';
 import '../domain/plate.dart';
+import '../domain/plate_command.dart';
 import 'film_preview.dart';
 import 'screen_optimizer_card.dart';
 
@@ -219,6 +220,8 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
           onSplit: () => ref.read(platesProvider.notifier).splitLastMerge(),
         ),
       ],
+      const SizedBox(height: 16),
+      _CommandCard(busy: state.busy),
       const SizedBox(height: 16),
       FilledButton.icon(
         onPressed: state.busy
@@ -925,6 +928,83 @@ class _InfoChip extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Keyword-rule command entry (C2 layer 1): one Arabic/English sentence
+/// mapped to a typed command by [PlatesNotifier.applySentence].
+class _CommandCard extends ConsumerStatefulWidget {
+  const _CommandCard({required this.busy});
+
+  final bool busy;
+
+  @override
+  ConsumerState<_CommandCard> createState() => _CommandCardState();
+}
+
+class _CommandCardState extends ConsumerState<_CommandCard> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run() async {
+    final outcome =
+        await ref.read(platesProvider.notifier).applySentence(_controller.text);
+    if (!mounted) {
+      return;
+    }
+    final l10n = context.l10n;
+    final message = switch (outcome) {
+      PlateCommandOutcome.applied => l10n.commandApplied,
+      PlateCommandOutcome.noMatch => l10n.commandNoMatch,
+      PlateCommandOutcome.failed => l10n.commandFailed,
+    };
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+    if (outcome == PlateCommandOutcome.applied) {
+      _controller.clear();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _controller,
+              enabled: !widget.busy,
+              textInputAction: TextInputAction.go,
+              decoration: InputDecoration(
+                labelText: l10n.commandCardHint,
+                hintText: l10n.commandCardExample,
+                border: const OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.terminal_outlined),
+              ),
+              onSubmitted: (_) => _run(),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FilledButton.tonalIcon(
+                onPressed: widget.busy ? null : _run,
+                icon: const Icon(Icons.play_arrow, size: 18),
+                label: Text(l10n.commandRun),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
