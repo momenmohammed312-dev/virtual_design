@@ -98,6 +98,9 @@
 - `AGENTS.md`: تحديث العقد التشغيلي — ملحق v2.1 والمساران المتوازيان (يدوي افتراضي + AI اختياري، API مدفوع مؤجل بالتصميم)، بروتوكول مقارنة الجودة، ميزانية تصليح 3 لفات، أسلوب تواصل مصري بسؤال واحد، قواعد سكيلز (Find-Skills + تدقيق + عالمي `-g`)، وقاعدة مزامنة التيكتس الإلزامية.
 - طبقة أوامر C1 (شريحة أولى): ‏`pp_project_mask_hash` + ‏`pp_project_execute_command` + ‏`pp_project_command_undo` (additive، بلا رفع ABI) — أمر `set_plate_enabled` منفذ كاملاً: تحقق من النطاقات، تنفيذ على الجلسة، هاش FNV-1a للقناع المركب قبل/بعد، وسجل تراجع (64) يُبطل عند الاستيراد/الفصل. جسر Dart ‏(`maskHash`/`executeCommand`/`commandUndo`) وربط worker (`maskHash`/`executeCommand`/`commandUndo`).
 - `tool/sync_ticket.ps1` + مهارة `vd-ticket-sync` العالمية: مزامنة `VD/issues/FEAT-*|BUG-*` إلى GitHub Issues (نفس الريبو) وNotion (Bugs & Support / المهام المركزية) — مقتبسة من إعداد Antigravity/MADAR مع `-DryRun` و`-Area` اختياري. رُجعت المزامنة الأولى: ‏FEAT-001 → ‏#4 + صفحة Notion، وFEAT-002 → ‏#5 + تحديث صفحته.
+- توسيع منفذ الأوامر: ‏`set_color_count` (‏0–16، ‏0=تلقائي) و`set_threshold` (‏0–100) بإعادة فصل كاملة فوق محرك مشترك مستخرج (`run_separation`)، مع حفظ معلمات الفصل الحالية كمصدر للعكس، ونتيجة JSON تحمل `colors`/`threshold` الفعليين. التراجع عن إعادة الفصل يعيد عدد الشبلونات السابق بدقة.
+- طبقة كلام بالقواعد (C2 Layer 1): ‏`PlateCommand` types + ‏`PlateCommandParser` (عربي/إنجليزي، أرقام مشرقية وكلمات مصرية، تطبيع ألفات/تشكيل) + ‏`PlatesNotifier.applySentence` (تنفيذ عبر منفذ النواة + تحديث حالة) + بطاقة أوامر نصية في شاشة الفصل. مفاتيح ARB جديدة (`command*`) + إعادة توليد gen-l10n.
+- `VD/research/RESEARCH-005-nl-rules-layer.md`: مبررات القواعد أولاً وحدود الشريحة (أمر واحد للجملة، لا جملة تصدير ولا مقاسات بعد).
 
 ### Changed
 - `tool/build_native.ps1` يشغّل `prepress_optimizer_tests` و`prepress_raster_tests` ضمن بوابات البناء، بعد إضافتهما إلى CMake.
@@ -163,6 +166,9 @@
 - `flutter analyze` → ✅ No issues + `flutter test` → ✅ **119 passed · 2 skipped** (‏v2 **66/66** منها 4 جلسة worker حقيقية باختبار أوامر جديد، ‏native **34/34**).
 - مزامنة تيكتس حقيقية (بعد `-DryRun`): ‏FEAT-001 → GitHub‎#4 مفتوح + صفحة Notion جديدة (In Progress/P1)؛ FEAT-002 → GitHub‎#5 مقفول + تحديث صفحته (Done).
 - `flutter build windows -t lib/v2/main_v2.dart` → ✅ في 85.8s ‏(app.so محدث بطبقة الأوامر) والـ `prepress_core.dll` في مجلد التجربة مطابق بالهاش للمبني (3,621,888 بايت).
+- `prepress_cli --selftest` → ✅ **172/172 PASS** (‏+13 فحص إعادة فصل بالأوامر: ‏`set_color_count=1` و`set_threshold` ← شبلونة واحدة، والتراجع يستعيد العدد السابق).
+- اختبارات مستهدفة → ✅ **59/59** و`flutter test` كامل → ✅ **131 passed · 2 skipped** (‏v2 **78/78** منها 7 بارزر و4 ‏applySentence و5 جلسة worker، ‏native **34/34**).
+- `flutter analyze` → ✅ No issues + بناء تجريبي في 122.0s مع DLL متطابق بالهاش (3,627,520 بايت) في مجلد التجربة.
 
 ### Removed
 - إزالة تتبع Git لمجلد `.agents/skills` القديم (4,468 ملف / 1,445 سكيل / 57 MB).
