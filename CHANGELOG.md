@@ -95,6 +95,9 @@
 - معاينات: ‏`InteractiveViewer` (بان/زوم) حول معاينة فيلم الشبلونة ومعاينة صفحة التصدير.
 - مفاتيح ARB جديدة (ar/en): ‏`separationColors*` و`separationThresholdLabel` و`optimizerExplain` و`optimizerFarWarning` + إعادة توليد gen-l10n.
 - `VD/research/RESEARCH-004-image-trace-separation.md`: مقابلة تحكمات Image Trace الحقيقية (Mode/Threshold/Palette مقابل Paths/Corners/Noise المتجهية المؤجلة لـ M4) — 5 قرارات و4 اقتراحات، من ملاحظات تجربة يدوية.
+- `AGENTS.md`: تحديث العقد التشغيلي — ملحق v2.1 والمساران المتوازيان (يدوي افتراضي + AI اختياري، API مدفوع مؤجل بالتصميم)، بروتوكول مقارنة الجودة، ميزانية تصليح 3 لفات، أسلوب تواصل مصري بسؤال واحد، قواعد سكيلز (Find-Skills + تدقيق + عالمي `-g`)، وقاعدة مزامنة التيكتس الإلزامية.
+- طبقة أوامر C1 (شريحة أولى): ‏`pp_project_mask_hash` + ‏`pp_project_execute_command` + ‏`pp_project_command_undo` (additive، بلا رفع ABI) — أمر `set_plate_enabled` منفذ كاملاً: تحقق من النطاقات، تنفيذ على الجلسة، هاش FNV-1a للقناع المركب قبل/بعد، وسجل تراجع (64) يُبطل عند الاستيراد/الفصل. جسر Dart ‏(`maskHash`/`executeCommand`/`commandUndo`) وربط worker (`maskHash`/`executeCommand`/`commandUndo`).
+- `tool/sync_ticket.ps1` + مهارة `vd-ticket-sync` العالمية: مزامنة `VD/issues/FEAT-*|BUG-*` إلى GitHub Issues (نفس الريبو) وNotion (Bugs & Support / المهام المركزية) — مقتبسة من إعداد Antigravity/MADAR مع `-DryRun` و`-Area` اختياري. رُجعت المزامنة الأولى: ‏FEAT-001 → ‏#4 + صفحة Notion، وFEAT-002 → ‏#5 + تحديث صفحته.
 
 ### Changed
 - `tool/build_native.ps1` يشغّل `prepress_optimizer_tests` و`prepress_raster_tests` ضمن بوابات البناء، بعد إضافتهما إلى CMake.
@@ -156,6 +159,10 @@
 - `prepress_cli --selftest` → ✅ **145/145 PASS** (‏+12 فحص `params_json`: ‏`colors=1` وعتبة ← شبلونة واحدة، ورفض `0`/`17`/المجهول/العتبة المنفردة).
 - اختبارات مستهدفة → ✅ **46/46** (جسر تصدير + فصل + ودجت شاشة الفصل ببطاقة الألوان) و`flutter test` كامل → ✅ **118 passed · 2 skipped** (‏v2 **65/65**).
 - `flutter build windows -t lib/v2/main_v2.dart` → ✅ في 108.2s بـ `app.so` محدّث؛ نسخ الـ `prepress_core.dll` الجديد (3,610,624 بايت) إلى مجلد التجربة ينتظر إغلاق النسخة التجريبية القديمة التي تقفل الملف.
+- `prepress_cli --selftest` → ✅ **159/159 PASS** (‏+14 فحص C1: هاش 16 حرفاً ثابت عبر التبديل، تنفيذ/رفض أمر مجهول، تراجع يعيد التفعيل، ورفض التراجع الفارغ والهاش خارج النطاق).
+- `flutter analyze` → ✅ No issues + `flutter test` → ✅ **119 passed · 2 skipped** (‏v2 **66/66** منها 4 جلسة worker حقيقية باختبار أوامر جديد، ‏native **34/34**).
+- مزامنة تيكتس حقيقية (بعد `-DryRun`): ‏FEAT-001 → GitHub‎#4 مفتوح + صفحة Notion جديدة (In Progress/P1)؛ FEAT-002 → GitHub‎#5 مقفول + تحديث صفحته (Done).
+- `flutter build windows -t lib/v2/main_v2.dart` → ✅ في 85.8s ‏(app.so محدث بطبقة الأوامر) والـ `prepress_core.dll` في مجلد التجربة مطابق بالهاش للمبني (3,621,888 بايت).
 
 ### Removed
 - إزالة تتبع Git لمجلد `.agents/skills` القديم (4,468 ملف / 1,445 سكيل / 57 MB).
