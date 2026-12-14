@@ -285,6 +285,56 @@ class PlatesNotifier extends Notifier<PlatesState> {
     );
   }
 
+  /// Applies one mask cleanup command (`despeckle` or `morph`) to the
+  /// selected plate through the executor and refreshes its preview.
+  ///
+  /// [minAreaPx] applies to despeckle; [kernelPx] (odd) to morph with
+  /// [morphOp] in {erode, dilate, open, close}. Returns false on failure
+  /// (details land in [PlatesState.error]).
+  Future<bool> applyCleanup({
+    required String op,
+    int? minAreaPx,
+    int? kernelPx,
+    String? morphOp,
+  }) async {
+    final plate = state.selectedPlate;
+    if (_disposed || state.busy || plate == null) {
+      return false;
+    }
+    final repository = ref.read(plateRepositoryProvider);
+    try {
+      state = state.copyWith(busy: true, error: null, errorCode: null);
+      await repository.executeCommand(<String, Object?>{
+        'name': op,
+        'plate_id': plate.id,
+        if (op == 'despeckle') 'min_area_px': minAreaPx ?? 1,
+        if (op == 'morph') ...<String, Object?>{
+          'op': morphOp ?? 'open',
+          'kernel_px': kernelPx ?? 3,
+        },
+      });
+      await _refreshAfterCommand();
+      if (!_disposed) {
+        state = state.copyWith(busy: false);
+      }
+      return true;
+    } on PlateFailure catch (failure) {
+      if (!_disposed) {
+        state = state.copyWith(
+          busy: false,
+          error: failure.details,
+          errorCode: failure.code,
+        );
+      }
+      return false;
+    } on Object catch (error) {
+      if (!_disposed) {
+        state = state.copyWith(busy: false, error: error.toString());
+      }
+      return false;
+    }
+  }
+
   /// Parses [text] with the keyword rules and executes the matched command
   /// on the worker session (C2 layer 1). Returns [PlateCommandOutcome.noMatch]
   /// when no rule applies; failures land in [PlatesState.error].

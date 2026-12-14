@@ -84,6 +84,30 @@ void main() {
       expect(repository.separateCalls, 2);
     });
 
+    test('applyCleanup forwards despeckle and morph commands', () async {
+      final notifier = container.read(platesProvider.notifier);
+      await notifier.separate('C:/designs/logo.png');
+
+      final despeckled = await notifier.applyCleanup(
+        op: 'despeckle',
+        minAreaPx: 558,
+      );
+      expect(despeckled, isTrue);
+      expect(repository.lastExecuteCommand?['name'], 'despeckle');
+      expect(repository.lastExecuteCommand?['plate_id'], 0);
+      expect(repository.lastExecuteCommand?['min_area_px'], 558);
+
+      final morphed = await notifier.applyCleanup(
+        op: 'morph',
+        morphOp: 'open',
+        kernelPx: 5,
+      );
+      expect(morphed, isTrue);
+      expect(repository.lastExecuteCommand?['name'], 'morph');
+      expect(repository.lastExecuteCommand?['op'], 'open');
+      expect(repository.lastExecuteCommand?['kernel_px'], 5);
+    });
+
     test('applySentence executes the matched typed command', () async {
       final notifier = container.read(platesProvider.notifier);
       await notifier.separate('C:/designs/logo.png');

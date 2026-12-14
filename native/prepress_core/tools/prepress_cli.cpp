@@ -526,6 +526,55 @@ int main(int argc, char** argv) {
     check(plate_count == count_before_reseparate,
           "inverted undos restored the previous plate count");
 
+    // Mask cleanup commands: despeckle + morph with snapshot undo.
+    check_status(pp_project_mask_hash(project, 0, hash_buf, sizeof(hash_buf)),
+                 PP_OK, "mask hash before cleanup commands");
+    const std::string cleanup_hash_before(hash_buf);
+    check_status(pp_project_execute_command(
+                     project,
+                     "{\"name\":\"despeckle\",\"plate_id\":0,"
+                     "\"min_area_px\":100000000}",
+                     result_buf, sizeof(result_buf)),
+                 PP_OK, "execute_command despeckle with a huge floor");
+    check_status(pp_project_mask_hash(project, 0, hash_buf, sizeof(hash_buf)),
+                 PP_OK, "mask hash after despeckle");
+    check(std::string(hash_buf) != cleanup_hash_before,
+          "despeckle changed the mask");
+    check_status(pp_project_command_undo(project, result_buf,
+                                         sizeof(result_buf)),
+                 PP_OK, "undo restores the pre-despeckle mask");
+    check_status(pp_project_mask_hash(project, 0, hash_buf, sizeof(hash_buf)),
+                 PP_OK, "mask hash after despeckle undo");
+    check(std::string(hash_buf) == cleanup_hash_before,
+          "despeckle undo restored the exact mask");
+    check_status(pp_project_execute_command(
+                     project,
+                     "{\"name\":\"morph\",\"plate_id\":0,\"op\":\"erode\","
+                     "\"kernel_px\":3}",
+                     result_buf, sizeof(result_buf)),
+                 PP_OK, "execute_command morph erode");
+    check(std::strstr(result_buf, "\"name\":\"morph\"") != nullptr,
+          "morph result reports the command name");
+    check_status(pp_project_command_undo(project, result_buf,
+                                         sizeof(result_buf)),
+                 PP_OK, "undo restores the pre-morph mask");
+    check_status(pp_project_mask_hash(project, 0, hash_buf, sizeof(hash_buf)),
+                 PP_OK, "mask hash after morph undo");
+    check(std::string(hash_buf) == cleanup_hash_before,
+          "morph undo restored the exact mask");
+    check_status(pp_project_execute_command(
+                     project,
+                     "{\"name\":\"morph\",\"plate_id\":0,\"op\":\"erode\","
+                     "\"kernel_px\":4}",
+                     result_buf, sizeof(result_buf)),
+                 PP_ERR_INVALID_ARG, "morph rejects an even kernel");
+    check_status(pp_project_execute_command(
+                     project,
+                     "{\"name\":\"despeckle\",\"plate_id\":0,"
+                     "\"min_area_px\":0}",
+                     result_buf, sizeof(result_buf)),
+                 PP_ERR_INVALID_ARG, "despeckle rejects min_area_px=0");
+
     PPPlateInfo plate{};
     plate.struct_size = sizeof(PPPlateInfo);
     plate.abi_version = PP_ABI_VERSION;

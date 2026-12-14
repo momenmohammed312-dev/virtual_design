@@ -128,6 +128,24 @@ void main() {
       final restored = await repo.readPlates();
       expect(restored, hasLength(before.length));
     });
+
+    test('cleans a plate mask and undoes by snapshot', () async {
+      await repo
+          .separate(paletteFile.path)
+          .timeout(const Duration(seconds: 30));
+      final before = await repo.maskHash(0);
+
+      final wiped = await repo.executeCommand(<String, Object?>{
+        'name': 'despeckle',
+        'plate_id': 0,
+        'min_area_px': 100000000,
+      });
+      expect(wiped['changed'], isTrue);
+      expect(await repo.maskHash(0), isNot(before));
+
+      await repo.commandUndo();
+      expect(await repo.maskHash(0), before);
+    });
   });
 }
 

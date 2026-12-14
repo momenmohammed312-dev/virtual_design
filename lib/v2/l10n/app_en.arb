@@ -180,5 +180,15 @@
   "commandApplied": "Command applied",
   "commandNoMatch": "Command not understood — try: one colour, 3 colours, disable plate 2, undo last step",
   "commandFailed": "Command rejected — see details above",
+  "cleanupTitle": "Clean the selected plate",
+  "cleanupHint": "Remove small specks or adjust line weight. Undo from the command card (\"undo last step\").",
+  "cleanupDespeckle": "Remove specks",
+  "cleanupOpen": "Open",
+  "cleanupClose": "Close",
+  "cleanupErode": "Erode",
+  "cleanupDilate": "Dilate",
+  "cleanupSizeMm": "Size in millimetres",
+  "cleanupApply": "Apply to plate",
+  "cleanupDone": "Cleanup applied",
   "dismiss": "Dismiss"
 }

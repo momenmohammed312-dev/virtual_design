@@ -11,6 +11,7 @@
 #include <opencv2/imgproc.hpp>
 #include "pdf/libharu_writer.h"
 #include "pdf/pdf_writer.h"
+#include "raster/raster_ops.h"
 
 #include <algorithm>
 #include <atomic>
@@ -900,10 +901,11 @@ PPStatus run_set_plate_enabled(PPProject_T& project, uint32_t plate_id,
         if (project.command_undo.size() >= kCommandUndoCap) {
             project.command_undo.erase(project.command_undo.begin());
         }
-        project.command_undo.push_back(
+        project.command_undo.push_back(PPCommandUndoEntry{
             std::string("{\"name\":\"set_plate_enabled\",\"plate_id\":") +
-            std::to_string(plate_id) + ",\"enabled\":" +
-            (previous ? "true" : "false") + "}");
+                std::to_string(plate_id) + ",\"enabled\":" +
+                (previous ? "true" : "false") + "}",
+            false, 0, {}});
     }
     meta.enabled = enabled ? 1U : 0U;
     project.suggestions.clear();
@@ -1009,7 +1011,8 @@ void push_command_inverse(PPProject_T& project, std::string inverse) {
     if (project.command_undo.size() >= kCommandUndoCap) {
         project.command_undo.erase(project.command_undo.begin());
     }
-    project.command_undo.push_back(std::move(inverse));
+    project.command_undo.push_back(
+        PPCommandUndoEntry{std::move(inverse), false, 0, {}});
 }
 
 PPStatus run_reseparate_command(
@@ -1109,6 +1112,108 @@ PPStatus run_reseparate_command(
     return PP_OK;
 }
 
+/**
+ * Mask cleanup commands (despeckle / morph) over one plate's composite.
+ *
+ * On change the pre-op mask is snapshot onto the undo stack, so undo
+ * restores it bit-exactly (the plate's brush delta layer is cleared by
+ * the reset, like every structural plate edit).
+ */
+PPStatus run_mask_op_command(
+    PPProject_T& project, const std::string& name,
+    const std::vector<std::pair<std::string, SpecValue>>& fields,
+    bool record_undo, std::string& result_json) {
+    const bool is_despeckle = name == "despeckle";
+    for (const auto& entry : fields) {
+        const bool allowed =
+            entry.first == "name" || entry.first == "plate_id" ||
+            (is_despeckle
+                 ? entry.first == "min_area_px"
+                 : (entry.first == "op" || entry.first == "kernel_px"));
+        if (!allowed) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            ("unknown command key '" + entry.first + "'").c_str());
+        }
+    }
+
+    const SpecValue* plate_value = find_spec_field(fields, "plate_id");
+    uint32_t plate_id = 0;
+    if (plate_value == nullptr ||
+        !spec_value_as_uint32(*plate_value, 0, 1000000, plate_id)) {
+        return pp::fail(PP_ERR_INVALID_ARG,
+                        "mask op: plate_id must be a non-negative integer");
+    }
+    if (project.plates == nullptr || plate_id >= project.plate_meta.size()) {
+        return pp::fail(PP_ERR_INVALID_ARG, "mask op: plate_id out of range");
+    }
+
+    std::vector<uint8_t> before = project.plates->composite(plate_id);
+    std::vector<uint8_t> after;
+    if (is_despeckle) {
+        const SpecValue* value = find_spec_field(fields, "min_area_px");
+        uint32_t min_area = 0;
+        if (value == nullptr ||
+            !spec_value_as_uint32(*value, 1, 250000000, min_area)) {
+            return pp::fail(
+                PP_ERR_INVALID_ARG,
+                "despeckle: min_area_px must be an integer in [1, 250000000]");
+        }
+        after = before;
+        pp::RasterOps::despeckle(
+            std::span<uint8_t>(after.data(), after.size()),
+            project.plates->width(), project.plates->height(), min_area);
+    } else {
+        const SpecValue* op_value = find_spec_field(fields, "op");
+        const SpecValue* kernel_value = find_spec_field(fields, "kernel_px");
+        uint32_t kernel_px = 0;
+        if (op_value == nullptr || op_value->type != SpecValueType::text ||
+            kernel_value == nullptr ||
+            !spec_value_as_uint32(*kernel_value, 3, 101, kernel_px) ||
+            kernel_px % 2U == 0U) {
+            return pp::fail(
+                PP_ERR_INVALID_ARG,
+                "morph requires op (erode|dilate|open|close) and odd kernel_px in [3, 101]");
+        }
+        pp::MorphOptions options;
+        if (op_value->text == "erode") {
+            options.op = pp::MorphOp::erode;
+        } else if (op_value->text == "dilate") {
+            options.op = pp::MorphOp::dilate;
+        } else if (op_value->text == "open") {
+            options.op = pp::MorphOp::opening;
+        } else if (op_value->text == "close") {
+            options.op = pp::MorphOp::closing;
+        } else {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            ("morph: unknown op '" + op_value->text + "'").c_str());
+        }
+        options.kernel = pp::MorphKernel::ellipse;
+        options.kernel_size = kernel_px;
+        options.iterations = 1;
+        after.assign(before.size(), 0);
+        pp::RasterOps::morph(
+            std::span<const uint8_t>(before.data(), before.size()),
+            project.plates->width(), project.plates->height(), options,
+            std::span<uint8_t>(after.data(), after.size()));
+    }
+
+    const bool changed = after != before;
+    if (record_undo && changed) {
+        if (project.command_undo.size() >= kCommandUndoCap) {
+            project.command_undo.erase(project.command_undo.begin());
+        }
+        project.command_undo.push_back(
+            PPCommandUndoEntry{"", true, plate_id, before});
+    }
+    project.plates->reset_plate(plate_id, std::move(after));
+    project.suggestions.clear();
+    result_json = "{\"name\":\"" + name + "\",\"plate_id\":" +
+                  std::to_string(plate_id) + ",\"changed\":" +
+                  (changed ? "true" : "false") + ",\"mask_hash\":\"" +
+                  plate_mask_hash_hex(project, plate_id) + "\"}";
+    return PP_OK;
+}
+
 PPStatus run_command_json(PPProject_T& project, const char* command_json,
                           bool record_undo, std::string& result_json) {
     SpecParser parser{std::string_view(command_json), 0};
@@ -1126,6 +1231,10 @@ PPStatus run_command_json(PPProject_T& project, const char* command_json,
         name_value->text == "set_threshold") {
         return run_reseparate_command(project, name_value->text, fields,
                                       record_undo, result_json);
+    }
+    if (name_value->text == "despeckle" || name_value->text == "morph") {
+        return run_mask_op_command(project, name_value->text, fields,
+                                   record_undo, result_json);
     }
     if (name_value->text != "set_plate_enabled") {
         return pp::fail(PP_ERR_INVALID_ARG,
@@ -1559,12 +1668,25 @@ PPStatus PP_CALL pp_project_command_undo(PPProjectHandle project,
         if (project->command_undo.empty()) {
             return pp::fail(PP_ERR_INVALID_ARG, "pp_project_command_undo: nothing to undo");
         }
-        const std::string inverse = project->command_undo.back();
+        const PPCommandUndoEntry entry = project->command_undo.back();
         std::string result;
-        const PPStatus status =
-            run_command_json(*project, inverse.c_str(), false, result);
-        if (status != PP_OK) {
-            return status;
+        if (entry.has_snapshot) {
+            if (project->plates == nullptr ||
+                entry.snapshot_plate >= project->plate_meta.size()) {
+                return pp::fail(PP_ERR_INVALID_ARG,
+                                "pp_project_command_undo: snapshot plate out of range");
+            }
+            project->plates->reset_plate(entry.snapshot_plate,
+                                         entry.snapshot_mask);
+            result = "{\"name\":\"restore_plate\",\"plate_id\":" +
+                     std::to_string(entry.snapshot_plate) + ",\"mask_hash\":\"" +
+                     plate_mask_hash_hex(*project, entry.snapshot_plate) + "\"}";
+        } else {
+            const PPStatus status =
+                run_command_json(*project, entry.json.c_str(), false, result);
+            if (status != PP_OK) {
+                return status;
+            }
         }
         project->command_undo.pop_back();
         const PPStatus written =

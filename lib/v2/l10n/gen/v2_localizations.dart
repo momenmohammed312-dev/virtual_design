@@ -1149,6 +1149,66 @@ abstract class V2Localizations {
   /// **'الأمر اترفض — شوف التفاصيل فوق'**
   String get commandFailed;
 
+  /// No description provided for @cleanupTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تنضيف الشبلونة المحددة'**
+  String get cleanupTitle;
+
+  /// No description provided for @cleanupHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'إزالة النقاط والبقع الصغيرة أو تعديل سمك الخطوط. التراجع من بطاقة الأوامر («رجّع آخر خطوة»).'**
+  String get cleanupHint;
+
+  /// No description provided for @cleanupDespeckle.
+  ///
+  /// In ar, this message translates to:
+  /// **'إزالة النقاط'**
+  String get cleanupDespeckle;
+
+  /// No description provided for @cleanupOpen.
+  ///
+  /// In ar, this message translates to:
+  /// **'فتح (Open)'**
+  String get cleanupOpen;
+
+  /// No description provided for @cleanupClose.
+  ///
+  /// In ar, this message translates to:
+  /// **'غلق (Close)'**
+  String get cleanupClose;
+
+  /// No description provided for @cleanupErode.
+  ///
+  /// In ar, this message translates to:
+  /// **'تصغير (Erode)'**
+  String get cleanupErode;
+
+  /// No description provided for @cleanupDilate.
+  ///
+  /// In ar, this message translates to:
+  /// **'تكبير (Dilate)'**
+  String get cleanupDilate;
+
+  /// No description provided for @cleanupSizeMm.
+  ///
+  /// In ar, this message translates to:
+  /// **'المقاس بالمليمتر'**
+  String get cleanupSizeMm;
+
+  /// No description provided for @cleanupApply.
+  ///
+  /// In ar, this message translates to:
+  /// **'تطبيق على الشبلونة'**
+  String get cleanupApply;
+
+  /// No description provided for @cleanupDone.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم التنضيف'**
+  String get cleanupDone;
+
   /// No description provided for @dismiss.
   ///
   /// In ar, this message translates to:

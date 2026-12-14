@@ -297,8 +297,11 @@ PP_API PPStatus PP_CALL pp_project_mask_hash(PPProjectHandle project,
 /**
  * Executes one typed command (flat JSON) on the project. Supported names:
  * `set_plate_enabled` {"plate_id":N,"enabled":bool},
- * `set_color_count` {"colors":0..16} (0 = engine default), and
- * `set_threshold` {"threshold":0..100} (single-ink L* cutoff).
+ * `set_color_count` {"colors":0..16} (0 = engine default),
+ * `set_threshold` {"threshold":0..100} (single-ink L* cutoff), and the
+ * mask cleanup ops `despeckle` {"plate_id":N,"min_area_px":M} and
+ * `morph` {"plate_id":N,"op":"erode|dilate|open|close","kernel_px":odd}
+ * whose undo entries are full-mask snapshots.
  * Sends a small result JSON into `out_result_json` (capacity must be at
  * least 256) and records the inverse command for pp_project_command_undo.
  * Unknown commands, keys, or out-of-range values fail with

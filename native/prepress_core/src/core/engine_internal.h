@@ -61,6 +61,17 @@ struct PPMergeRecord {
     std::vector<uint8_t> merge_mask_before;
 };
 
+/**
+ * One reversible command. Either an inverse JSON command to replay, or a
+ * full-mask snapshot to restore (mask cleanup ops), never both.
+ */
+struct PPCommandUndoEntry {
+    std::string json;
+    bool has_snapshot = false;
+    uint32_t snapshot_plate = 0;
+    std::vector<uint8_t> snapshot_mask;
+};
+
 struct PPProject_T {
     PPEngine_T* engine = nullptr;
     PPJob_T job;
@@ -83,7 +94,7 @@ struct PPProject_T {
      * first and capped; each entry is a JSON command that undoes the last
      * recorded command exactly.
      */
-    std::vector<std::string> command_undo;
+    std::vector<PPCommandUndoEntry> command_undo;
 
     /** Separation params that produced the current plates (undo source). */
     bool sep_has_colors = false;

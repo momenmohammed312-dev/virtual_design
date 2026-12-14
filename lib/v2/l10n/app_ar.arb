@@ -237,5 +237,15 @@
   "commandApplied": "تم تنفيذ الأمر",
   "commandNoMatch": "ما فهمتش الأمر — جرّب: لون واحد، ٣ ألوان، عطّل الشبلونة رقم ٢، رجّع آخر خطوة",
   "commandFailed": "الأمر اترفض — شوف التفاصيل فوق",
+  "cleanupTitle": "تنضيف الشبلونة المحددة",
+  "cleanupHint": "إزالة النقاط والبقع الصغيرة أو تعديل سمك الخطوط. التراجع من بطاقة الأوامر («رجّع آخر خطوة»).",
+  "cleanupDespeckle": "إزالة النقاط",
+  "cleanupOpen": "فتح (Open)",
+  "cleanupClose": "غلق (Close)",
+  "cleanupErode": "تصغير (Erode)",
+  "cleanupDilate": "تكبير (Dilate)",
+  "cleanupSizeMm": "المقاس بالمليمتر",
+  "cleanupApply": "تطبيق على الشبلونة",
+  "cleanupDone": "تم التنضيف",
   "dismiss": "إغلاق"
 }

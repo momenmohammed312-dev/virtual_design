@@ -583,5 +583,36 @@ class V2LocalizationsEn extends V2Localizations {
   String get commandFailed => 'Command rejected — see details above';
 
   @override
+  String get cleanupTitle => 'Clean the selected plate';
+
+  @override
+  String get cleanupHint =>
+      'Remove small specks or adjust line weight. Undo from the command card (\"undo last step\").';
+
+  @override
+  String get cleanupDespeckle => 'Remove specks';
+
+  @override
+  String get cleanupOpen => 'Open';
+
+  @override
+  String get cleanupClose => 'Close';
+
+  @override
+  String get cleanupErode => 'Erode';
+
+  @override
+  String get cleanupDilate => 'Dilate';
+
+  @override
+  String get cleanupSizeMm => 'Size in millimetres';
+
+  @override
+  String get cleanupApply => 'Apply to plate';
+
+  @override
+  String get cleanupDone => 'Cleanup applied';
+
+  @override
   String get dismiss => 'Dismiss';
 }

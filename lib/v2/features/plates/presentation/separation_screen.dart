@@ -8,6 +8,7 @@ import '../../../core/format.dart';
 import '../../../core/l10n_ext.dart';
 import '../../artwork/application/artwork_notifier.dart';
 import '../../export/presentation/export_screen.dart';
+import '../../job_setup/application/job_setup_notifier.dart';
 import '../../job_setup/presentation/widgets/step_rail.dart';
 import '../application/plates_notifier.dart';
 import '../domain/plate.dart';
@@ -213,6 +214,10 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
               .read(platesProvider.notifier)
               .updateSettings(selected.id, settings),
         ),
+      ],
+      if (selected != null) ...[
+        const SizedBox(height: 16),
+        _CleanupCard(plateId: selected.id, busy: state.busy),
       ],
       if (state.plates.length >= 2 || state.canSplitMerge) ...[
         const SizedBox(height: 16),
@@ -938,6 +943,143 @@ class _InfoChip extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Mask cleanup for the selected plate (despeckle / morph ops), sized in
+/// millimetres and converted with the template DPI at apply time.
+class _CleanupCard extends ConsumerStatefulWidget {
+  const _CleanupCard({required this.plateId, required this.busy});
+
+  final int plateId;
+  final bool busy;
+
+  @override
+  ConsumerState<_CleanupCard> createState() => _CleanupCardState();
+}
+
+class _CleanupCardState extends ConsumerState<_CleanupCard> {
+  final TextEditingController _sizeController =
+      TextEditingController(text: '2');
+  String _op = 'despeckle';
+
+  @override
+  void dispose() {
+    _sizeController.dispose();
+    super.dispose();
+  }
+
+  int _oddKernel(double px) {
+    var kernel = px.round();
+    if (kernel < 3) kernel = 3;
+    if (kernel > 101) kernel = 101;
+    if (kernel.isEven) kernel++;
+    return kernel;
+  }
+
+  Future<void> _apply() async {
+    final l10n = context.l10n;
+    final mm = parseDecimal(_sizeController.text) ?? 2;
+    final dpi = ref.read(jobSetupProvider).dpi;
+    final pxPerMm = dpi / 25.4;
+    final notifier = ref.read(platesProvider.notifier);
+    final ok = _op == 'despeckle'
+        ? await notifier.applyCleanup(
+            op: 'despeckle',
+            minAreaPx: (mm * mm * pxPerMm * pxPerMm).round().clamp(1, 250000000),
+          )
+        : await notifier.applyCleanup(
+            op: 'morph',
+            morphOp: _op,
+            kernelPx: _oddKernel(mm * pxPerMm),
+          );
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(ok ? l10n.cleanupDone : l10n.commandFailed)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final ops = <(String, String)>[
+      ('despeckle', l10n.cleanupDespeckle),
+      ('open', l10n.cleanupOpen),
+      ('close', l10n.cleanupClose),
+      ('erode', l10n.cleanupErode),
+      ('dilate', l10n.cleanupDilate),
+    ];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.cleaning_services_outlined,
+                  size: 20,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  l10n.cleanupTitle,
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              l10n.cleanupHint,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (op, label) in ops)
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: _op == op,
+                    onSelected: widget.busy
+                        ? null
+                        : (_) => setState(() => _op = op),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _sizeController,
+              enabled: !widget.busy,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: l10n.cleanupSizeMm,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FilledButton.tonalIcon(
+                onPressed: widget.busy ? null : _apply,
+                icon: const Icon(Icons.cleaning_services_outlined, size: 18),
+                label: Text(l10n.cleanupApply),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

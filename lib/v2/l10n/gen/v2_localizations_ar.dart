@@ -576,5 +576,36 @@ class V2LocalizationsAr extends V2Localizations {
   String get commandFailed => 'الأمر اترفض — شوف التفاصيل فوق';
 
   @override
+  String get cleanupTitle => 'تنضيف الشبلونة المحددة';
+
+  @override
+  String get cleanupHint =>
+      'إزالة النقاط والبقع الصغيرة أو تعديل سمك الخطوط. التراجع من بطاقة الأوامر («رجّع آخر خطوة»).';
+
+  @override
+  String get cleanupDespeckle => 'إزالة النقاط';
+
+  @override
+  String get cleanupOpen => 'فتح (Open)';
+
+  @override
+  String get cleanupClose => 'غلق (Close)';
+
+  @override
+  String get cleanupErode => 'تصغير (Erode)';
+
+  @override
+  String get cleanupDilate => 'تكبير (Dilate)';
+
+  @override
+  String get cleanupSizeMm => 'المقاس بالمليمتر';
+
+  @override
+  String get cleanupApply => 'تطبيق على الشبلونة';
+
+  @override
+  String get cleanupDone => 'تم التنضيف';
+
+  @override
   String get dismiss => 'إغلاق';
 }
