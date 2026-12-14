@@ -296,6 +296,33 @@ final class NativePlateRepository
   @override
   void cancelExport() => cancelSeparation();
 
+  /// FNV-1a hex hash of [plateId]'s composite mask in the worker session.
+  Future<String> maskHash(int plateId) async {
+    final worker = await _ensureWorker();
+    final data = await worker.request('maskHash', <String, Object?>{
+      'plateId': plateId,
+    });
+    return data! as String;
+  }
+
+  /// Executes one typed command on the worker's live project (C1 slice).
+  Future<Map<String, Object?>> executeCommand(
+    Map<String, Object?> command,
+  ) async {
+    final worker = await _ensureWorker();
+    final data = await worker.request('executeCommand', <String, Object?>{
+      'payload': command,
+    });
+    return (data! as Map).cast<String, Object?>();
+  }
+
+  /// Undoes the most recent recorded command in the worker session.
+  Future<Map<String, Object?>> commandUndo() async {
+    final worker = await _ensureWorker();
+    final data = await worker.request('commandUndo', <String, Object?>{});
+    return (data! as Map).cast<String, Object?>();
+  }
+
   @override
   Future<void> close() async {
     _cancelTimer?.cancel();
@@ -670,6 +697,30 @@ final class _WorkerSession {
     return true;
   }
 
+  String maskHash(int plateId) {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    return project.maskHash(plateId);
+  }
+
+  Map<String, Object?> executeCommand(Map<String, Object?> command) {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    return project.executeCommand(command);
+  }
+
+  Map<String, Object?> commandUndo() {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    return project.commandUndo();
+  }
+
   PrepressExportSpec _specFromJson(Map<String, Object?> json) {
     double numberOf(String key) => (json[key]! as num).toDouble();
     return PrepressExportSpec(
@@ -767,6 +818,11 @@ Future<void> _plateWorkerMain(SendPort ready) async {
               message['jobSlot']! as int,
               message['progress']! as int,
             ),
+          'maskHash' => session.maskHash(message['plateId']! as int),
+          'executeCommand' => session.executeCommand(
+              (message['payload']! as Map).cast<String, Object?>(),
+            ),
+          'commandUndo' => session.commandUndo(),
           _ => throw PlateFailure('Unknown plate command "$command".'),
         };
         ready.send(<String, Object?>{

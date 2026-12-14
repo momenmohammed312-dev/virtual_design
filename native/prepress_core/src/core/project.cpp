@@ -766,6 +766,104 @@ pp::SeparationResult build_threshold_result(const pp::LabImage& lab,
     return result;
 }
 
+/** FNV-1a 64 over the composite mask; deterministic across runs and platforms. */
+std::string plate_mask_hash_hex(const PPProject_T& project, size_t plate_id) {
+    const std::vector<uint8_t> mask = project.plates->composite(plate_id);
+    uint64_t hash = 14695981039346656037ULL;
+    for (const uint8_t byte : mask) {
+        hash ^= static_cast<uint64_t>(byte);
+        hash *= 1099511628211ULL;
+    }
+    static constexpr char kHexDigits[] = "0123456789abcdef";
+    std::string hex;
+    hex.resize(16);
+    for (int i = 15; i >= 0; --i) {
+        hex[static_cast<size_t>(i)] = kHexDigits[hash & 0xFULL];
+        hash >>= 4U;
+    }
+    return hex;
+}
+
+PPStatus write_command_result(char* out, uint32_t capacity,
+                              const std::string& json) {
+    if (out == nullptr || json.size() + 1U > capacity) {
+        return pp::fail(PP_ERR_INVALID_ARG,
+                        "command result buffer too small (need at least 256 bytes)");
+    }
+    std::memcpy(out, json.c_str(), json.size() + 1U);
+    return PP_OK;
+}
+
+constexpr size_t kCommandUndoCap = 64;
+
+PPStatus run_set_plate_enabled(PPProject_T& project, uint32_t plate_id,
+                               bool enabled, bool record_undo,
+                               std::string& result_json) {
+    if (project.plates == nullptr || plate_id >= project.plate_meta.size()) {
+        return pp::fail(PP_ERR_INVALID_ARG,
+                        "command set_plate_enabled: plate_id out of range");
+    }
+    PPPlateMeta& meta = project.plate_meta[plate_id];
+    const bool previous = meta.enabled != 0;
+    if (record_undo && previous != enabled) {
+        if (project.command_undo.size() >= kCommandUndoCap) {
+            project.command_undo.erase(project.command_undo.begin());
+        }
+        project.command_undo.push_back(
+            std::string("{\"name\":\"set_plate_enabled\",\"plate_id\":") +
+            std::to_string(plate_id) + ",\"enabled\":" +
+            (previous ? "true" : "false") + "}");
+    }
+    meta.enabled = enabled ? 1U : 0U;
+    project.suggestions.clear();
+    result_json = std::string("{\"name\":\"set_plate_enabled\",\"plate_id\":") +
+                  std::to_string(plate_id) + ",\"enabled\":" +
+                  (enabled ? "true" : "false") + ",\"mask_hash\":\"" +
+                  plate_mask_hash_hex(project, plate_id) + "\"}";
+    return PP_OK;
+}
+
+PPStatus run_command_json(PPProject_T& project, const char* command_json,
+                          bool record_undo, std::string& result_json) {
+    SpecParser parser{std::string_view(command_json), 0};
+    std::vector<std::pair<std::string, SpecValue>> fields;
+    if (!parser.parse_object(fields) || !parser.at_end()) {
+        return pp::fail(PP_ERR_INVALID_ARG,
+                        "command_json must be a flat JSON object");
+    }
+    const SpecValue* name_value = find_spec_field(fields, "name");
+    if (name_value == nullptr || name_value->type != SpecValueType::text) {
+        return pp::fail(PP_ERR_INVALID_ARG,
+                        "command_json requires a \"name\" string");
+    }
+    if (name_value->text != "set_plate_enabled") {
+        return pp::fail(PP_ERR_INVALID_ARG,
+                        ("unknown command '" + name_value->text + "'").c_str());
+    }
+    for (const auto& entry : fields) {
+        if (entry.first != "name" && entry.first != "plate_id" &&
+            entry.first != "enabled") {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            ("unknown command key '" + entry.first + "'").c_str());
+        }
+    }
+    const SpecValue* plate_value = find_spec_field(fields, "plate_id");
+    const SpecValue* enabled_value = find_spec_field(fields, "enabled");
+    uint32_t plate_id = 0;
+    if (plate_value == nullptr ||
+        !spec_value_as_uint32(*plate_value, 0, 1000000, plate_id)) {
+        return pp::fail(PP_ERR_INVALID_ARG,
+                        "set_plate_enabled: plate_id must be a non-negative integer");
+    }
+    if (enabled_value == nullptr ||
+        enabled_value->type != SpecValueType::boolean) {
+        return pp::fail(PP_ERR_INVALID_ARG,
+                        "set_plate_enabled: enabled must be a boolean");
+    }
+    return run_set_plate_enabled(project, plate_id, enabled_value->boolean,
+                                 record_undo, result_json);
+}
+
 }  // namespace
 
 extern "C" {
@@ -869,6 +967,7 @@ PPStatus PP_CALL pp_project_import(PPProjectHandle project,
         project->plate_meta.clear();
         project->suggestions.clear();
         project->merge_history.clear();
+        project->command_undo.clear();
 
         job.progress.store(1.0F, std::memory_order_relaxed);
         report_progress(cb, job, 1.0F, kStageDone, user_data);
@@ -977,6 +1076,7 @@ PPStatus PP_CALL pp_project_separate(PPProjectHandle project,
         project->plate_meta = std::move(meta);
         project->suggestions.clear();
         project->merge_history.clear();
+        project->command_undo.clear();
         job.progress.store(1.0F, std::memory_order_relaxed);
         report_progress(cb, job, 1.0F, kStageDone, user_data);
         pp::set_last_error("");
@@ -1160,6 +1260,91 @@ PPStatus PP_CALL pp_project_export_pdf(PPProjectHandle project,
 
         job.progress.store(1.0F, std::memory_order_relaxed);
         report_progress(cb, job, 1.0F, kStageDone, user_data);
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_mask_hash(PPProjectHandle project,
+                                      uint32_t plate_id, char* out_hex,
+                                      uint32_t out_capacity) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || out_hex == nullptr) {
+            return pp::fail(PP_ERR_INVALID_ARG, "pp_project_mask_hash: null argument");
+        }
+        if (out_capacity < 17U) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_mask_hash: output buffer too small (need at least 17 bytes)");
+        }
+        if (project->plates == nullptr || plate_id >= project->plate_meta.size()) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_mask_hash: plate_id out of range");
+        }
+        const std::string hex = plate_mask_hash_hex(*project, plate_id);
+        std::memcpy(out_hex, hex.c_str(), hex.size() + 1U);
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_execute_command(PPProjectHandle project,
+                                            const char* command_json,
+                                            char* out_result_json,
+                                            uint32_t out_capacity) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || command_json == nullptr ||
+            out_result_json == nullptr) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_execute_command: null argument");
+        }
+        if (out_capacity < 256U) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_execute_command: result buffer too small (need at least 256 bytes)");
+        }
+        std::string result;
+        const PPStatus status =
+            run_command_json(*project, command_json, true, result);
+        if (status != PP_OK) {
+            return status;
+        }
+        const PPStatus written =
+            write_command_result(out_result_json, out_capacity, result);
+        if (written != PP_OK) {
+            return written;
+        }
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_command_undo(PPProjectHandle project,
+                                         char* out_result_json,
+                                         uint32_t out_capacity) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || out_result_json == nullptr) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_command_undo: null argument");
+        }
+        if (out_capacity < 256U) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_command_undo: result buffer too small (need at least 256 bytes)");
+        }
+        if (project->command_undo.empty()) {
+            return pp::fail(PP_ERR_INVALID_ARG, "pp_project_command_undo: nothing to undo");
+        }
+        const std::string inverse = project->command_undo.back();
+        std::string result;
+        const PPStatus status =
+            run_command_json(*project, inverse.c_str(), false, result);
+        if (status != PP_OK) {
+            return status;
+        }
+        project->command_undo.pop_back();
+        const PPStatus written =
+            write_command_result(out_result_json, out_capacity, result);
+        if (written != PP_OK) {
+            return written;
+        }
         pp::set_last_error("");
         return PP_OK;
     });

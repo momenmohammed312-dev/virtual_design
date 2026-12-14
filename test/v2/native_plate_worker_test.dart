@@ -75,6 +75,31 @@ void main() {
           .timeout(const Duration(seconds: 30));
       expect(thresholded, hasLength(1));
     });
+
+    test('executes a typed command and undoes it with the same mask hash',
+        () async {
+      await repo
+          .separate(paletteFile.path)
+          .timeout(const Duration(seconds: 30));
+      final before = await repo.maskHash(0);
+
+      final result = await repo.executeCommand(<String, Object?>{
+        'name': 'set_plate_enabled',
+        'plate_id': 0,
+        'enabled': false,
+      });
+      expect(result['enabled'], isFalse);
+      expect(result['mask_hash'], before);
+
+      final undone = await repo.commandUndo();
+      expect(undone['enabled'], isTrue);
+      expect(await repo.maskHash(0), before);
+
+      await expectLater(
+        repo.executeCommand(<String, Object?>{'name': 'bogus'}),
+        throwsA(isA<PlateFailure>()),
+      );
+    });
   });
 }
 

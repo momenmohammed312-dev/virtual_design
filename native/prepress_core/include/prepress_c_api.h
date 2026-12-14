@@ -283,6 +283,36 @@ PP_API PPStatus PP_CALL pp_project_export_pdf(PPProjectHandle project,
                                               PPProgressFn cb, void* user_data,
                                               PPJobHandle* out_job);
 
+/**
+ * Writes the 16-character lowercase hex FNV-1a hash of a plate's composite
+ * mask (delta layer applied) into `out_hex`. `out_capacity` must be at
+ * least 17. The hash is the before/after witness for command undo (C1).
+ */
+PP_API PPStatus PP_CALL pp_project_mask_hash(PPProjectHandle project,
+                                             uint32_t plate_id, char* out_hex,
+                                             uint32_t out_capacity);
+
+/**
+ * Executes one typed command (flat JSON) on the project: currently
+ * `{"name":"set_plate_enabled","plate_id":N,"enabled":bool}`. Sends a
+ * small result JSON into `out_result_json` (capacity must be at least 256)
+ * and records the inverse command for pp_project_command_undo. Unknown
+ * commands, keys, or out-of-range values fail with PP_ERR_INVALID_ARG.
+ */
+PP_API PPStatus PP_CALL pp_project_execute_command(PPProjectHandle project,
+                                                   const char* command_json,
+                                                   char* out_result_json,
+                                                   uint32_t out_capacity);
+
+/**
+ * Undoes the most recent recorded command and writes its result JSON into
+ * `out_result_json` (capacity must be at least 256). Fails with
+ * PP_ERR_INVALID_ARG when the undo history is empty.
+ */
+PP_API PPStatus PP_CALL pp_project_command_undo(PPProjectHandle project,
+                                                char* out_result_json,
+                                                uint32_t out_capacity);
+
 PP_API PPStatus PP_CALL pp_job_cancel(PPJobHandle job);
 
 /* ---- Image results ----------------------------------------------------- */

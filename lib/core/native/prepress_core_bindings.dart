@@ -154,9 +154,13 @@ class PrepressCoreBindings {
 
   /// Separates the imported image into plates with deterministic K-Means in Lab.
   ///
-  /// `params_json` is reserved in ABI v2: pass "{}" (or an empty string) to use
-  /// the defaults. Cancellation is cooperative; the job handle is owned by the
-  /// project. On success the previous plates are replaced.
+  /// `params_json` is a flat JSON object; pass "{}" (or an empty string) for
+  /// the engine defaults (up to 6 colours). Optional keys: `colors` (integer
+  /// 1..16, palette upper bound) and `threshold` (integer 0..100, an L* cutoff
+  /// for a single ink plate; requires `colors` == 1). Unknown keys or
+  /// out-of-range values are rejected with PP_ERR_INVALID_ARG. Cancellation is
+  /// cooperative; the job handle is owned by the project. On success the
+  /// previous plates are replaced.
   PPStatus pp_project_separate(
     PPProjectHandle project,
     ffi.Pointer<ffi.Char> params_json,
@@ -216,6 +220,18 @@ class PrepressCoreBindings {
       int Function(
           PPProjectHandle, int, ffi.Pointer<ffi.Float>, int, double, int)>();
 
+  /// Writes one film PDF (one 1-bit DeviceGray page per enabled plate).
+  ///
+  /// `spec_json` is a flat JSON object; every field is optional and falls back
+  /// to the C++ `PrintSpec` defaults: `page_width_mm`, `page_height_mm`,
+  /// `dpi`, `margin_mm`, `registration_marks`, `mark_style`
+  /// ("cross"|"circle"|"crossed_circle" or 0|1|2), `polarity`
+  /// ("positive"|"negative" or 0|1), `job_id`, `placement`
+  /// ("fit" default, aspect-preserving inside the printable area, or
+  /// "actual_size" at `source_dpi` pixels per inch), and `source_dpi`.
+  /// Unknown keys are ignored; a known key with the wrong type or range is
+  /// rejected with PP_ERR_INVALID_ARG. Export fails when the project has no
+  /// plates or no enabled plate. Cancellation is cooperative between plates.
   PPStatus pp_project_export_pdf(
     PPProjectHandle project,
     ffi.Pointer<ffi.Char> out_pdf_utf8,
@@ -251,6 +267,83 @@ class PrepressCoreBindings {
           PPProgressFn,
           ffi.Pointer<ffi.Void>,
           ffi.Pointer<PPJobHandle>)>();
+
+  /// Writes the 16-character lowercase hex FNV-1a hash of a plate's composite
+  /// mask (delta layer applied) into `out_hex`. `out_capacity` must be at
+  /// least 17. The hash is the before/after witness for command undo (C1).
+  PPStatus pp_project_mask_hash(
+    PPProjectHandle project,
+    int plate_id,
+    ffi.Pointer<ffi.Char> out_hex,
+    int out_capacity,
+  ) {
+    return PPStatus.fromValue(_pp_project_mask_hash(
+      project,
+      plate_id,
+      out_hex,
+      out_capacity,
+    ));
+  }
+
+  late final _pp_project_mask_hashPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(PPProjectHandle, ffi.Uint32,
+              ffi.Pointer<ffi.Char>, ffi.Uint32)>>('pp_project_mask_hash');
+  late final _pp_project_mask_hash = _pp_project_mask_hashPtr.asFunction<
+      int Function(PPProjectHandle, int, ffi.Pointer<ffi.Char>, int)>();
+
+  /// Executes one typed command (flat JSON) on the project: currently
+  /// `{"name":"set_plate_enabled","plate_id":N,"enabled":bool}`. Sends a
+  /// small result JSON into `out_result_json` (capacity must be at least 256)
+  /// and records the inverse command for pp_project_command_undo. Unknown
+  /// commands, keys, or out-of-range values fail with PP_ERR_INVALID_ARG.
+  PPStatus pp_project_execute_command(
+    PPProjectHandle project,
+    ffi.Pointer<ffi.Char> command_json,
+    ffi.Pointer<ffi.Char> out_result_json,
+    int out_capacity,
+  ) {
+    return PPStatus.fromValue(_pp_project_execute_command(
+      project,
+      command_json,
+      out_result_json,
+      out_capacity,
+    ));
+  }
+
+  late final _pp_project_execute_commandPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(
+              PPProjectHandle,
+              ffi.Pointer<ffi.Char>,
+              ffi.Pointer<ffi.Char>,
+              ffi.Uint32)>>('pp_project_execute_command');
+  late final _pp_project_execute_command =
+      _pp_project_execute_commandPtr.asFunction<
+          int Function(PPProjectHandle, ffi.Pointer<ffi.Char>,
+              ffi.Pointer<ffi.Char>, int)>();
+
+  /// Undoes the most recent recorded command and writes its result JSON into
+  /// `out_result_json` (capacity must be at least 256). Fails with
+  /// PP_ERR_INVALID_ARG when the undo history is empty.
+  PPStatus pp_project_command_undo(
+    PPProjectHandle project,
+    ffi.Pointer<ffi.Char> out_result_json,
+    int out_capacity,
+  ) {
+    return PPStatus.fromValue(_pp_project_command_undo(
+      project,
+      out_result_json,
+      out_capacity,
+    ));
+  }
+
+  late final _pp_project_command_undoPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(PPProjectHandle, ffi.Pointer<ffi.Char>,
+              ffi.Uint32)>>('pp_project_command_undo');
+  late final _pp_project_command_undo = _pp_project_command_undoPtr
+      .asFunction<int Function(PPProjectHandle, ffi.Pointer<ffi.Char>, int)>();
 
   PPStatus pp_job_cancel(
     PPJobHandle job,

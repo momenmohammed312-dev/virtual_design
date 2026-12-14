@@ -810,6 +810,88 @@ final class PrepressProject {
     }
   }
 
+  /// Lowercase hex FNV-1a hash of [plateId]'s composite mask.
+  ///
+  /// The before/after witness for command undo: equal hashes mean the mask
+  /// is bit-identical. Throws [PrepressCoreException] for an unknown plate.
+  String maskHash(int plateId) {
+    _ensureAlive();
+
+    final out = calloc<ffi.Char>(256);
+    try {
+      final status = _core._bindings.pp_project_mask_hash(
+        _handle,
+        plateId,
+        out,
+        256,
+      );
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_mask_hash', status.value);
+      }
+      return out.cast<Utf8>().toDartString();
+    } finally {
+      calloc.free(out);
+    }
+  }
+
+  /// Executes one typed command (C1 slice) and returns its result map.
+  ///
+  /// Currently supported: `set_plate_enabled` with `plate_id` and a boolean
+  /// `enabled`. The core records the inverse command for [commandUndo].
+  /// Throws [PrepressCoreException] for unknown commands or bad values.
+  Map<String, Object?> executeCommand(Map<String, Object?> command) {
+    _ensureAlive();
+
+    final commandJson = jsonEncode(command).toNativeUtf8();
+    final out = calloc<ffi.Char>(512);
+    try {
+      final status = _core._bindings.pp_project_execute_command(
+        _handle,
+        commandJson.cast<ffi.Char>(),
+        out,
+        512,
+      );
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_execute_command', status.value);
+      }
+      return _decodeCommandResult(out);
+    } finally {
+      calloc.free(out);
+      malloc.free(commandJson);
+    }
+  }
+
+  /// Undoes the most recent recorded command and returns its result map.
+  ///
+  /// Throws [PrepressCoreException] when the undo history is empty.
+  Map<String, Object?> commandUndo() {
+    _ensureAlive();
+
+    final out = calloc<ffi.Char>(512);
+    try {
+      final status = _core._bindings.pp_project_command_undo(
+        _handle,
+        out,
+        512,
+      );
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_command_undo', status.value);
+      }
+      return _decodeCommandResult(out);
+    } finally {
+      calloc.free(out);
+    }
+  }
+
+  Map<String, Object?> _decodeCommandResult(ffi.Pointer<ffi.Char> buffer) {
+    final text = buffer.cast<Utf8>().toDartString();
+    final decoded = jsonDecode(text);
+    if (decoded is Map<String, dynamic>) {
+      return decoded.cast<String, Object?>();
+    }
+    throw StateError('Command result is not a JSON object: $text');
+  }
+
   /// Number of plates produced by the last separation (0 before separating).
   int get plateCount {
     _ensureAlive();

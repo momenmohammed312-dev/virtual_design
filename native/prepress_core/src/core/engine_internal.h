@@ -77,6 +77,13 @@ struct PPProject_T {
 
     /** LIFO merge history, oldest first; bounded by kMergeHistoryDepth. */
     std::vector<PPMergeRecord> merge_history;
+
+    /**
+     * Inverse commands for pp_project_execute_command (C1 slice), oldest
+     * first and capped; each entry is a JSON command that undoes the last
+     * recorded command exactly.
+     */
+    std::vector<std::string> command_undo;
 };
 
 /**

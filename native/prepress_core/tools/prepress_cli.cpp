@@ -357,7 +357,7 @@ int main(int argc, char** argv) {
     check_status(pp_project_separate(project, "{\"max_colors\":4}", nullptr,
                                      nullptr, &job),
                  PP_ERR_INVALID_ARG,
-                 "pp_project_separate rejects reserved params_json");
+                 "pp_project_separate rejects malformed params_json");
 
     ProgressState separate_progress;
     check_status(pp_project_separate(project, "{}", on_progress,
@@ -409,6 +409,52 @@ int main(int argc, char** argv) {
                  PP_OK, "pp_project_separate accepts {} after param checks");
     check_status(pp_project_plate_count(project, &plate_count), PP_OK,
                  "plate count after restoring the default separation");
+
+    // C1 command layer slice: mask hash + typed command + undo.
+    char hash_buf[256] = {};
+    char result_buf[256] = {};
+    check_status(
+        pp_project_mask_hash(project, 0, hash_buf, sizeof(hash_buf)), PP_OK,
+        "pp_project_mask_hash returns a hash");
+    check(std::strlen(hash_buf) == 16, "mask hash is 16 hex characters");
+    const std::string command_hash_before(hash_buf);
+    check_status(pp_project_execute_command(
+                     project,
+                     "{\"name\":\"set_plate_enabled\",\"plate_id\":0,"
+                     "\"enabled\":false}",
+                     result_buf, sizeof(result_buf)),
+                 PP_OK, "pp_project_execute_command disables a plate");
+    check(std::strstr(result_buf, "\"enabled\":false") != nullptr,
+          "command result reports the new state");
+    PPPlateInfo commanded{};
+    commanded.struct_size = sizeof(PPPlateInfo);
+    commanded.abi_version = PP_ABI_VERSION;
+    check_status(pp_project_plate_info(project, 0, &commanded), PP_OK,
+                 "plate info after command disable");
+    check(commanded.enabled == 0, "command disabled plate 0");
+    check_status(
+        pp_project_mask_hash(project, 0, hash_buf, sizeof(hash_buf)), PP_OK,
+        "mask hash after command disable");
+    check(command_hash_before == hash_buf,
+          "enable toggle does not change the mask hash");
+    check_status(pp_project_execute_command(project, "{\"name\":\"bogus\"}",
+                                            result_buf, sizeof(result_buf)),
+                 PP_ERR_INVALID_ARG,
+                 "execute_command rejects an unknown command");
+    check_status(pp_project_command_undo(project, result_buf,
+                                         sizeof(result_buf)),
+                 PP_OK, "pp_project_command_undo reverts the command");
+    check_status(pp_project_plate_info(project, 0, &commanded), PP_OK,
+                 "plate info after command undo");
+    check(commanded.enabled == 1, "undo re-enabled plate 0");
+    check_status(pp_project_command_undo(project, result_buf,
+                                         sizeof(result_buf)),
+                 PP_ERR_INVALID_ARG,
+                 "command_undo rejects an empty history");
+    check_status(pp_project_mask_hash(project, plate_count, hash_buf,
+                                      sizeof(hash_buf)),
+                 PP_ERR_INVALID_ARG,
+                 "mask_hash rejects an out-of-range plate");
 
     PPPlateInfo plate{};
     plate.struct_size = sizeof(PPPlateInfo);
