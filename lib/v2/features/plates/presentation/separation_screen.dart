@@ -269,16 +269,18 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
         threshold: state.threshold ?? 90,
         invert: state.invert ?? false,
         bgTolerance: state.bgTolerance,
+        smartBg: state.smartBg,
         busy: state.busy,
         previewRgba: artworkPreview?.rgbaBytes,
         previewWidth: artworkPreview?.previewWidth,
         previewHeight: artworkPreview?.previewHeight,
-        onChanged: (colors, threshold, invert, bgTolerance) =>
+        onChanged: (colors, threshold, invert, bgTolerance, smartBg) =>
             ref.read(platesProvider.notifier).setColorCount(
                   colors,
                   threshold: threshold,
                   invert: invert,
                   bgTolerance: bgTolerance,
+                  smartBg: smartBg,
                 ),
       ),
       const SizedBox(height: 16),
@@ -1415,6 +1417,7 @@ class _SeparationColorsCard extends StatefulWidget {
     required this.threshold,
     required this.invert,
     required this.bgTolerance,
+    required this.smartBg,
     required this.busy,
     required this.previewRgba,
     required this.previewWidth,
@@ -1434,6 +1437,9 @@ class _SeparationColorsCard extends StatefulWidget {
   /// Corner-seeded background isolation tolerance; null = off.
   final double? bgTolerance;
 
+  /// Smart edge-barrier background knockout (overrides [bgTolerance]).
+  final bool smartBg;
+
   final bool busy;
 
   /// Artwork proxy pixels for the live threshold preview (null = none).
@@ -1441,8 +1447,13 @@ class _SeparationColorsCard extends StatefulWidget {
   final int? previewWidth;
   final int? previewHeight;
 
-  final void Function(int? colors, int? threshold, bool invert, double? bgTolerance)
-      onChanged;
+  final void Function(
+    int? colors,
+    int? threshold,
+    bool invert,
+    double? bgTolerance,
+    bool smartBg,
+  ) onChanged;
 
   @override
   State<_SeparationColorsCard> createState() => _SeparationColorsCardState();
@@ -1564,6 +1575,7 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
                               value == 1 ? _threshold.round() : null,
                               widget.invert,
                               widget.bgTolerance,
+                              widget.smartBg,
                             ),
                   ),
               ],
@@ -1580,6 +1592,7 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
                         widget.colors == 1 ? _threshold.round() : null,
                         value,
                         widget.bgTolerance,
+                        widget.smartBg,
                       ),
             ),
             SwitchListTile(
@@ -1594,9 +1607,25 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
                         widget.colors == 1 ? _threshold.round() : null,
                         widget.invert,
                         value ? _bgTol : null,
+                        value && widget.smartBg,
                       ),
             ),
-            if (widget.bgTolerance != null) ...[
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.smartBgLabel),
+              subtitle: Text(l10n.smartBgHint),
+              value: widget.smartBg,
+              onChanged: widget.busy
+                  ? null
+                  : (value) => widget.onChanged(
+                        widget.colors,
+                        widget.colors == 1 ? _threshold.round() : null,
+                        widget.invert,
+                        widget.bgTolerance ?? _bgTol,
+                        value,
+                      ),
+            ),
+            if (widget.bgTolerance != null && !widget.smartBg) ...[
               Row(
                 children: [
                   Expanded(child: Text(l10n.bgToleranceLabel)),
@@ -1623,6 +1652,7 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
                           widget.colors == 1 ? _threshold.round() : null,
                           widget.invert,
                           value,
+                          widget.smartBg,
                         ),
               ),
             ],
@@ -1652,6 +1682,7 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
                           value.round(),
                           widget.invert,
                           widget.bgTolerance,
+                          widget.smartBg,
                         ),
               ),
               if (_previewProxy != null) ...[

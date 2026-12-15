@@ -103,6 +103,8 @@ struct PPProject_T {
     uint32_t sep_threshold = 0;
     bool sep_invert = false;
     double sep_bg_tolerance = 0.0;
+    bool sep_smart_bg = false;
+    double sep_bg_edge = 12.0;
 };
 
 /**

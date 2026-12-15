@@ -686,6 +686,9 @@ struct SeparateParams {
     bool invert = false;
     bool has_bg_tolerance = false;
     uint32_t bg_tolerance = 0;
+    bool smart_bg = false;
+    bool has_bg_edge = false;
+    uint32_t bg_edge = 12;
 };
 
 PPStatus parse_separate_params(const char* params_json, SeparateParams& params) {
@@ -747,6 +750,22 @@ PPStatus parse_separate_params(const char* params_json, SeparateParams& params) 
             }
             params.has_invert = true;
             params.invert = value.boolean;
+        } else if (key == "smart_bg") {
+            if (value.type != SpecValueType::boolean) {
+                return pp::fail(
+                    PP_ERR_INVALID_ARG,
+                    "pp_project_separate: smart_bg must be a boolean");
+            }
+            params.smart_bg = value.boolean;
+        } else if (key == "bg_edge") {
+            uint32_t edge = 0;
+            if (!spec_value_as_uint32(value, 4, 60, edge)) {
+                return pp::fail(
+                    PP_ERR_INVALID_ARG,
+                    "pp_project_separate: bg_edge must be an integer in [4, 60]");
+            }
+            params.has_bg_edge = true;
+            params.bg_edge = edge;
         } else {
             return pp::fail(PP_ERR_INVALID_ARG,
                             ("pp_project_separate: unknown params_json key '" + key +
@@ -1098,7 +1117,12 @@ PPStatus run_separation(PPProject_T& project, const SeparateParams& params,
 
     report_progress(cb, job, 0.35F, kStageSeparateCluster, user_data);
     std::vector<uint8_t> bg_mask;
-    if (params.has_bg_tolerance && params.bg_tolerance > 0) {
+    if (params.smart_bg) {
+        bg_mask = pp::SeparationEngine::smart_background_mask(
+            lab, alpha, static_cast<double>(params.bg_edge));
+    }
+    if (bg_mask.empty() && params.has_bg_tolerance &&
+        params.bg_tolerance > 0) {
         bg_mask = compute_corner_bg_mask(
             lab, alpha, static_cast<double>(params.bg_tolerance));
     }
@@ -1116,6 +1140,8 @@ PPStatus run_separation(PPProject_T& project, const SeparateParams& params,
         if (params.has_bg_tolerance) {
             options.bg_tolerance = static_cast<double>(params.bg_tolerance);
         }
+        options.smart_bg_knockout = params.smart_bg;
+        options.bg_edge_threshold = static_cast<double>(params.bg_edge);
         result = pp::SeparationEngine::separate(lab, alpha, options);
     }
     job.progress.store(0.7F, std::memory_order_relaxed);
@@ -1171,6 +1197,8 @@ PPStatus run_separation(PPProject_T& project, const SeparateParams& params,
     project.sep_invert = params.invert;
     project.sep_bg_tolerance =
         params.has_bg_tolerance ? static_cast<double>(params.bg_tolerance) : 0.0;
+    project.sep_smart_bg = params.smart_bg;
+    project.sep_bg_edge = static_cast<double>(params.bg_edge);
     job.progress.store(1.0F, std::memory_order_relaxed);
     report_progress(cb, job, 1.0F, kStageDone, user_data);
     return PP_OK;
@@ -1192,6 +1220,8 @@ PPStatus run_reseparate_command(
     for (const auto& entry : fields) {
         const bool allowed = entry.first == "name" || entry.first == "invert" ||
                              entry.first == "bg_tolerance" ||
+                             entry.first == "smart_bg" ||
+                             entry.first == "bg_edge" ||
                              (is_threshold ? entry.first == "threshold"
                                            : entry.first == "colors");
         if (!allowed) {
@@ -1245,6 +1275,31 @@ PPStatus run_reseparate_command(
         next.bg_tolerance = tolerance;
     }
 
+    const SpecValue* smart_value = find_spec_field(fields, "smart_bg");
+    if (smart_value != nullptr) {
+        if (smart_value->type != SpecValueType::boolean) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "command: smart_bg must be a boolean");
+        }
+        next.smart_bg = smart_value->boolean;
+    } else {
+        next.smart_bg = project.sep_smart_bg;
+    }
+
+    const SpecValue* edge_value = find_spec_field(fields, "bg_edge");
+    if (edge_value != nullptr) {
+        uint32_t edge = 0;
+        if (!spec_value_as_uint32(*edge_value, 4, 60, edge)) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "command: bg_edge must be an integer in [4, 60]");
+        }
+        next.has_bg_edge = true;
+        next.bg_edge = edge;
+    } else {
+        next.has_bg_edge = project.sep_smart_bg;
+        next.bg_edge = static_cast<uint32_t>(project.sep_bg_edge);
+    }
+
     if (!project.image || project.image->empty()) {
         return pp::fail(PP_ERR_INVALID_ARG, "command: no image imported");
     }
@@ -1257,8 +1312,16 @@ PPStatus run_reseparate_command(
                          next.invert != project.sep_invert ||
                          (next.has_bg_tolerance
                               ? static_cast<double>(next.bg_tolerance)
-                              : 0.0) != project.sep_bg_tolerance;
+                              : 0.0) != project.sep_bg_tolerance ||
+                          next.smart_bg != project.sep_smart_bg ||
+                          static_cast<double>(next.bg_edge) !=
+                              project.sep_bg_edge;
     const std::string invert_suffix = project.sep_invert ? ",\"invert\":true" : "";
+    const std::string smart_suffix =
+        project.sep_smart_bg
+            ? ",\"smart_bg\":true,\"bg_edge\":" +
+                  std::to_string(static_cast<uint32_t>(project.sep_bg_edge))
+            : "";
     const std::string bg_suffix =
         project.sep_bg_tolerance > 0.0
             ? ",\"bg_tolerance\":" +
@@ -1268,11 +1331,11 @@ PPStatus run_reseparate_command(
     if (project.sep_has_threshold) {
         inverse = "{\"name\":\"set_threshold\",\"threshold\":" +
                   std::to_string(project.sep_threshold) + invert_suffix +
-                  bg_suffix + "}";
+                  bg_suffix + smart_suffix + "}";
     } else {
         inverse = "{\"name\":\"set_color_count\",\"colors\":" +
                   std::to_string(project.sep_has_colors ? project.sep_colors : 0U) +
-                  invert_suffix + bg_suffix + "}";
+                  invert_suffix + bg_suffix + smart_suffix + "}";
     }
 
     PPJob_T& job = project.job;
@@ -1300,6 +1363,10 @@ PPStatus run_reseparate_command(
                   std::string(project.sep_invert ? "true" : "false") +
                   ",\"bg_tolerance\":" +
                   std::to_string(static_cast<uint32_t>(project.sep_bg_tolerance)) +
+                  ",\"smart_bg\":" +
+                  std::string(project.sep_smart_bg ? "true" : "false") +
+                  ",\"bg_edge\":" +
+                  std::to_string(static_cast<uint32_t>(project.sep_bg_edge)) +
                   ",\"mask_hash\":\"" + hash + "\"}";
     return PP_OK;
 }
@@ -1566,6 +1633,8 @@ PPStatus PP_CALL pp_project_import(PPProjectHandle project,
         project->sep_threshold = 0;
         project->sep_invert = false;
         project->sep_bg_tolerance = 0.0;
+        project->sep_smart_bg = false;
+        project->sep_bg_edge = 12.0;
 
         job.progress.store(1.0F, std::memory_order_relaxed);
         report_progress(cb, job, 1.0F, kStageDone, user_data);

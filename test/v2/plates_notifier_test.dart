@@ -111,6 +111,20 @@ void main() {
       expect(repository.lastExecuteCommand?['kernel_px'], 5);
     });
 
+    test('smartBg forwards to the repository and sticks in state', () async {
+      final notifier = container.read(platesProvider.notifier);
+
+      await notifier.separate('C:/designs/logo.png', smartBg: true);
+
+      expect(repository.lastSmartBg, isTrue);
+      expect(container.read(platesProvider).smartBg, isTrue);
+
+      // A later re-separation keeps the smart knockout unless changed.
+      await notifier.setColorCount(4);
+      expect(repository.lastSmartBg, isTrue);
+      expect(container.read(platesProvider).smartBg, isTrue);
+    });
+
     test('applyStroke forwards and refreshes history', () async {
       final notifier = container.read(platesProvider.notifier);
       await notifier.separate('C:/designs/logo.png');
@@ -375,6 +389,7 @@ class _FakePlateRepository implements PlateRepository {
   int? lastThreshold;
   bool? lastInvert;
   double? lastBgTolerance;
+  bool lastSmartBg = false;
   PlateOptimizeOptions? lastOptimizeOptions;
   Completer<List<Plate>>? separateCompleter;
   Object? separateError;
@@ -411,6 +426,7 @@ class _FakePlateRepository implements PlateRepository {
     int? threshold,
     bool? invert,
     double? bgTolerance,
+    bool smartBg = false,
   }) {
     separateCalls++;
     lastPath = sourcePath;
@@ -418,6 +434,7 @@ class _FakePlateRepository implements PlateRepository {
     lastThreshold = threshold;
     lastInvert = invert;
     lastBgTolerance = bgTolerance;
+    lastSmartBg = smartBg;
     onProgress?.call(
       const PlateProgress(jobId: 1, progress: 0.5, stage: 4),
     );

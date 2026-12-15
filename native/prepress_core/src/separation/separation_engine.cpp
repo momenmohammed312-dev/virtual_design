@@ -152,6 +152,256 @@ std::vector<uint8_t> SeparationResult::plate_mask(size_t plate) const {
     return mask;
 }
 
+std::vector<uint8_t> SeparationEngine::smart_background_mask(
+    const LabImage& lab, std::span<const uint8_t> alpha,
+    double edge_threshold) {
+    std::vector<uint8_t> mask;
+    if (lab.empty() || edge_threshold <= 0.0) {
+        return mask;
+    }
+    const size_t pixel_count = static_cast<size_t>(lab.width) * lab.height;
+    if (!alpha.empty() && alpha.size() != pixel_count) {
+        return mask;
+    }
+    const bool has_alpha = !alpha.empty();
+    const auto is_visible = [&](size_t index) {
+        return !has_alpha || alpha[index] != 0;
+    };
+    const auto color_at = [&](size_t index) {
+        const float* pixel = lab.pixels.data() + index * 3U;
+        return LabColor{pixel[0], pixel[1], pixel[2]};
+    };
+    const double threshold_sq = edge_threshold * edge_threshold;
+    const auto is_sharp_step = [&](size_t first, size_t second) {
+        return squared_distance(color_at(first), color_at(second)) >
+               threshold_sq;
+    };
+
+    // Edge walls: both pixels of every sharp adjacent step, dilated by one
+    // pixel (4-neighbourhood) so a diagonal contact cannot leak the flood.
+    std::vector<uint8_t> wall(pixel_count, 0);
+    for (uint32_t y = 0; y < lab.height; ++y) {
+        const size_t row = static_cast<size_t>(y) * lab.width;
+        for (uint32_t x = 0; x < lab.width; ++x) {
+            const size_t index = row + x;
+            if (x + 1 < lab.width && is_sharp_step(index, index + 1)) {
+                wall[index] = 1;
+                wall[index + 1] = 1;
+            }
+            if (y + 1 < lab.height &&
+                is_sharp_step(index, index + lab.width)) {
+                wall[index] = 1;
+                wall[index + lab.width] = 1;
+            }
+        }
+    }
+    // Dilate twice (radius 2): upscaled outlines can have 1-2 px weak
+    // spots where the per-pixel step dips below the threshold.
+    std::vector<uint8_t> dilated = wall;
+    for (int pass = 0; pass < 2; ++pass) {
+        std::vector<uint8_t> next = dilated;
+        for (uint32_t y = 0; y < lab.height; ++y) {
+            const size_t row = static_cast<size_t>(y) * lab.width;
+            for (uint32_t x = 0; x < lab.width; ++x) {
+                const size_t index = row + x;
+                if (!dilated[index]) {
+                    continue;
+                }
+                if (x > 0) {
+                    next[index - 1] = 1;
+                }
+                if (x + 1 < lab.width) {
+                    next[index + 1] = 1;
+                }
+                if (y > 0) {
+                    next[index - lab.width] = 1;
+                }
+                if (y + 1 < lab.height) {
+                    next[index + lab.width] = 1;
+                }
+            }
+        }
+        dilated = std::move(next);
+    }
+
+    // Flood the open background from the border through non-wall pixels.
+    std::vector<uint8_t> reached(pixel_count, 0);
+    std::vector<size_t> stack;
+    const auto try_seed = [&](size_t index) {
+        if (!reached[index] && is_visible(index) && !dilated[index]) {
+            reached[index] = 1;
+            stack.push_back(index);
+        }
+    };
+    for (uint32_t x = 0; x < lab.width; ++x) {
+        try_seed(x);
+        try_seed(static_cast<size_t>(lab.height - 1) * lab.width + x);
+    }
+    for (uint32_t y = 0; y < lab.height; ++y) {
+        try_seed(static_cast<size_t>(y) * lab.width);
+        try_seed(static_cast<size_t>(y) * lab.width + (lab.width - 1));
+    }
+    while (!stack.empty()) {
+        const size_t index = stack.back();
+        stack.pop_back();
+        const uint32_t x = static_cast<uint32_t>(index % lab.width);
+        const uint32_t y =
+            static_cast<uint32_t>(index / lab.width);
+        const size_t neighbors[4] = {
+            y > 0 ? index - lab.width : pixel_count,
+            y + 1 < lab.height ? index + lab.width : pixel_count,
+            x > 0 ? index - 1 : pixel_count,
+            x + 1 < lab.width ? index + 1 : pixel_count,
+        };
+        for (const size_t neighbor : neighbors) {
+            if (neighbor < pixel_count && !reached[neighbor] &&
+                is_visible(neighbor) && !dilated[neighbor]) {
+                reached[neighbor] = 1;
+                stack.push_back(neighbor);
+            }
+        }
+    }
+
+    // Subject = enclosed non-wall interior plus the wall layer touching it.
+    std::vector<uint8_t> foreground(pixel_count, 0);
+    uint64_t visible_count = 0;
+    uint64_t foreground_count = 0;
+    for (size_t i = 0; i < pixel_count; ++i) {
+        if (!is_visible(i)) {
+            continue;
+        }
+        ++visible_count;
+        if (!dilated[i] && !reached[i]) {
+            foreground[i] = 1;
+            ++foreground_count;
+        }
+    }
+    if (foreground_count == 0) {
+        return mask;
+    }
+    for (uint32_t y = 0; y < lab.height; ++y) {
+        const size_t row = static_cast<size_t>(y) * lab.width;
+        for (uint32_t x = 0; x < lab.width; ++x) {
+            const size_t index = row + x;
+            if (!is_visible(index) || foreground[index] || reached[index] ||
+                !dilated[index]) {
+                continue;
+            }
+            const bool touches_interior =
+                (x > 0 && foreground[index - 1]) ||
+                (x + 1 < lab.width && foreground[index + 1]) ||
+                (y > 0 && foreground[index - lab.width]) ||
+                (y + 1 < lab.height && foreground[index + lab.width]);
+            if (touches_interior) {
+                foreground[index] = 1;
+                ++foreground_count;
+            }
+        }
+    }
+    // Component filter: enclosed background pockets (smoke sealed between
+    // its own internal edges) also survive the flood. Keep the largest
+    // component (the subject) plus sizeable components fully contained
+    // in the subject's bounding box — eyes, blue patches separated by
+    // their own sharp colour steps — and drop outside pockets.
+    {
+        std::vector<int32_t> labels(pixel_count, -1);
+        struct Box {
+            uint32_t min_x = 0;
+            uint32_t min_y = 0;
+            uint32_t max_x = 0;
+            uint32_t max_y = 0;
+            uint64_t area = 0;
+        };
+        std::vector<Box> boxes;
+        std::vector<size_t> comp_stack;
+        for (uint32_t y = 0; y < lab.height; ++y) {
+            const size_t row = static_cast<size_t>(y) * lab.width;
+            for (uint32_t x = 0; x < lab.width; ++x) {
+                const size_t start = row + x;
+                if (!foreground[start] || labels[start] >= 0) {
+                    continue;
+                }
+                const int32_t id = static_cast<int32_t>(boxes.size());
+                Box box{x, y, x, y, 0};
+                labels[start] = id;
+                comp_stack.push_back(start);
+                while (!comp_stack.empty()) {
+                    const size_t index = comp_stack.back();
+                    comp_stack.pop_back();
+                    ++box.area;
+                    const uint32_t cx =
+                        static_cast<uint32_t>(index % lab.width);
+                    const uint32_t cy =
+                        static_cast<uint32_t>(index / lab.width);
+                    box.min_x = std::min(box.min_x, cx);
+                    box.max_x = std::max(box.max_x, cx);
+                    box.min_y = std::min(box.min_y, cy);
+                    box.max_y = std::max(box.max_y, cy);
+                    const size_t neighbors[4] = {
+                        cy > 0 ? index - lab.width : pixel_count,
+                        cy + 1 < lab.height ? index + lab.width
+                                            : pixel_count,
+                        cx > 0 ? index - 1 : pixel_count,
+                        cx + 1 < lab.width ? index + 1 : pixel_count,
+                    };
+                    for (const size_t neighbor : neighbors) {
+                        if (neighbor < pixel_count &&
+                            foreground[neighbor] && labels[neighbor] < 0) {
+                            labels[neighbor] = id;
+                            comp_stack.push_back(neighbor);
+                        }
+                    }
+                }
+                boxes.push_back(box);
+            }
+        }
+        if (!boxes.empty()) {
+            size_t largest = 0;
+            for (size_t i = 1; i < boxes.size(); ++i) {
+                if (boxes[i].area > boxes[largest].area) {
+                    largest = i;
+                }
+            }
+            const Box& main_box = boxes[largest];
+            const uint64_t min_area =
+                std::max<uint64_t>(50, pixel_count / 2000);
+            std::vector<uint8_t> keep(boxes.size(), 0);
+            keep[largest] = 1;
+            for (size_t i = 0; i < boxes.size(); ++i) {
+                const Box& box = boxes[i];
+                const bool contained =
+                    box.min_x >= main_box.min_x &&
+                    box.max_x <= main_box.max_x &&
+                    box.min_y >= main_box.min_y &&
+                    box.max_y <= main_box.max_y;
+                keep[i] = (box.area >= min_area && contained) ? 1 : 0;
+            }
+            keep[largest] = 1;
+            foreground_count = 0;
+            for (size_t i = 0; i < pixel_count; ++i) {
+                if (foreground[i] && !keep[static_cast<size_t>(labels[i])]) {
+                    foreground[i] = 0;
+                }
+                if (foreground[i]) {
+                    ++foreground_count;
+                }
+            }
+        }
+    }
+    // Leak guard: an (almost) everything-subject mask means the walls did
+    // not enclose a subject; fall back to no smart mask.
+    if (visible_count == 0 ||
+        foreground_count > (visible_count * 95) / 100 ||
+        foreground_count < visible_count / 100) {
+        return mask;
+    }
+    mask.assign(pixel_count, 0);
+    for (size_t i = 0; i < pixel_count; ++i) {
+        mask[i] = (is_visible(i) && !foreground[i]) ? 1 : 0;
+    }
+    return mask;
+}
+
 SeparationResult SeparationEngine::separate(
     const LabImage& lab, std::span<const uint8_t> alpha,
     const SeparationOptions& options) {
@@ -184,10 +434,16 @@ SeparationResult SeparationEngine::separate(
     result.height = lab.height;
     result.labels.assign(pixel_count, -1);
 
-    // Corner-seeded background isolation (border flood within tolerance of
-    // the visible corner colour); enclosed same-colour regions survive.
+    // Background isolation: smart edge-barrier knockout when requested,
+    // otherwise the corner-seeded flood within tolerance of the visible
+    // corner colour; enclosed same-colour regions survive either way.
     std::vector<uint8_t> bg_mask;
-    if (options.bg_tolerance > 0.0 && lab.width > 0 && lab.height > 0) {
+    if (options.smart_bg_knockout && lab.width > 0 && lab.height > 0) {
+        bg_mask = smart_background_mask(lab, alpha,
+                                        options.bg_edge_threshold);
+    }
+    if (bg_mask.empty() && options.bg_tolerance > 0.0 && lab.width > 0 &&
+        lab.height > 0) {
         double sum_l = 0.0;
         double sum_a = 0.0;
         double sum_b = 0.0;

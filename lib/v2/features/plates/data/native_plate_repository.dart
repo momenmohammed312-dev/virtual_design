@@ -54,6 +54,7 @@ final class NativePlateRepository
     int? threshold,
     bool? invert,
     double? bgTolerance,
+    bool smartBg = false,
   }) async {
     _cancelRequested = false;
     _cancelTimer?.cancel();
@@ -104,13 +105,18 @@ final class NativePlateRepository
     try {
       final worker = await _ensureWorker();
       final paramsJson =
-          (colors == null && threshold == null && invert == null && bgTolerance == null)
+          (colors == null &&
+                  threshold == null &&
+                  invert == null &&
+                  bgTolerance == null &&
+                  !smartBg)
               ? '{}'
               : jsonEncode(<String, Object?>{
                   if (colors != null) 'colors': colors,
                   if (threshold != null) 'threshold': threshold,
                   if (invert != null) 'invert': invert,
                   if (bgTolerance != null) 'bg_tolerance': bgTolerance,
+                  if (smartBg) 'smart_bg': true,
                 });
       final data = await worker.request('separate', <String, Object?>{
         'path': sourcePath,

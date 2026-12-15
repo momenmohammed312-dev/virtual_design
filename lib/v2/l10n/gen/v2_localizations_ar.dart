@@ -610,6 +610,13 @@ class V2LocalizationsAr extends V2Localizations {
   String get bgRemoveLabel => 'عزل الخلفية';
 
   @override
+  String get smartBgLabel => 'خلفية ذكية (قصّ الشخصية)';
+
+  @override
+  String get smartBgHint =>
+      'يعزل الشخصية من أي خلفية — الأفضل للصور المزدحمة والدخانية';
+
+  @override
   String get bgRemoveHint => 'الخلفية المتصلة بالحواف تُحذف وتُترك الرسمة فقط.';
 
   @override

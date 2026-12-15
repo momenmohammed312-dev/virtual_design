@@ -548,6 +548,41 @@ int main(int argc, char** argv) {
                                      nullptr, nullptr, &job),
                  PP_ERR_INVALID_ARG, "bg_tolerance above 100 rejected");
 
+    // Smart background knockout: direct separate + command carry + undo.
+    check_status(pp_project_separate(project,
+                                     "{\"colors\":2,\"smart_bg\":true}",
+                                     nullptr, nullptr, &job),
+                 PP_OK, "separate with smart_bg knockout");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after smart_bg separate");
+    check(plate_count >= 1 && plate_count <= 2,
+          "smart_bg separate stays within the colors cap");
+    check_status(pp_project_execute_command(
+                     project,
+                     "{\"name\":\"set_color_count\",\"colors\":3,"
+                     "\"smart_bg\":true}",
+                     result_buf, sizeof(result_buf)),
+                 PP_OK, "execute_command carries smart_bg");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after smart_bg command");
+    check(plate_count <= 3, "smart_bg command stays within the colors cap");
+    check_status(pp_project_command_undo(project, result_buf,
+                                         sizeof(result_buf)),
+                 PP_OK, "undo smart_bg reseparation");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after smart_bg undo");
+    check(plate_count <= 2, "smart_bg undo restored the previous cap");
+    check_status(pp_project_separate(project, "{\"bg_edge\":500}",
+                                     nullptr, nullptr, &job),
+                 PP_ERR_INVALID_ARG, "bg_edge above 60 rejected");
+    check_status(pp_project_separate(project, "{\"smart_bg\":1}",
+                                     nullptr, nullptr, &job),
+                 PP_ERR_INVALID_ARG, "smart_bg non-boolean rejected");
+    check_status(pp_project_separate(project,
+                                     "{\"colors\":2,\"bg_tolerance\":30}",
+                                     nullptr, nullptr, &job),
+                 PP_OK, "baseline separation restored after smart_bg checks");
+
     // Mask cleanup commands: despeckle + morph with snapshot undo.
     check_status(pp_project_mask_hash(project, 0, hash_buf, sizeof(hash_buf)),
                  PP_OK, "mask hash before cleanup commands");

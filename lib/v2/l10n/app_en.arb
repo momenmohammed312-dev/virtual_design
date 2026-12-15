@@ -191,6 +191,8 @@
   "cleanupApply": "Apply to plate",
   "cleanupDone": "Cleanup applied",
   "bgRemoveLabel": "Isolate background",
+  "smartBgLabel": "Smart background (subject cutout)",
+  "smartBgHint": "Isolates the subject from any background — best for busy or smoky photos",
   "bgRemoveHint": "The border-connected background is removed; only the artwork stays.",
   "bgToleranceLabel": "Background tolerance",
   "exportTargetWidthLabel": "Actual ink width (mm)",

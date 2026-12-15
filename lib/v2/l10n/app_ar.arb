@@ -248,6 +248,8 @@
   "cleanupApply": "تطبيق على الشبلونة",
   "cleanupDone": "تم التنضيف",
   "bgRemoveLabel": "عزل الخلفية",
+  "smartBgLabel": "خلفية ذكية (قصّ الشخصية)",
+  "smartBgHint": "يعزل الشخصية من أي خلفية — الأفضل للصور المزدحمة والدخانية",
   "bgRemoveHint": "الخلفية المتصلة بالحواف تُحذف وتُترك الرسمة فقط.",
   "bgToleranceLabel": "سماحية الخلفية",
   "exportTargetWidthLabel": "عرض الحبر الفعلي (مم)",

@@ -1215,6 +1215,18 @@ abstract class V2Localizations {
   /// **'عزل الخلفية'**
   String get bgRemoveLabel;
 
+  /// No description provided for @smartBgLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'خلفية ذكية (قصّ الشخصية)'**
+  String get smartBgLabel;
+
+  /// No description provided for @smartBgHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'يعزل الشخصية من أي خلفية — الأفضل للصور المزدحمة والدخانية'**
+  String get smartBgHint;
+
   /// No description provided for @bgRemoveHint.
   ///
   /// In ar, this message translates to:

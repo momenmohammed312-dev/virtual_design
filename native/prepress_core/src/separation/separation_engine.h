@@ -36,6 +36,16 @@ struct SeparationOptions {
      * substrate (background isolation), replacing the near-white test.
      */
     double bg_tolerance = 0.0;
+    /**
+     * Smart background knockout: edge-barrier flood (see
+     * `smart_background_mask`) instead of the corner-colour tolerance.
+     * Isolates an enclosed subject from any background texture, however
+     * wide its colour range, as long as the subject outline is a sharp
+     * edge. Takes precedence over `bg_tolerance` when both are set.
+     */
+    bool smart_bg_knockout = false;
+    /** Adjacent-pixel Lab step above which a pixel pair is an edge wall. */
+    double bg_edge_threshold = 12.0;
     /** Near-white test: L* >= white_lightness and chroma <= white_chroma. */
     double white_lightness = 93.0;
     double white_chroma = 6.0;
@@ -107,6 +117,20 @@ struct SeparationResult {
  */
 class SeparationEngine {
 public:
+    /**
+     * Edge-barrier background mask (1 = background/substrate).
+     *
+     * Pixels whose strongest adjacent Lab step exceeds [edge_threshold]
+     * form walls (dilated by one pixel); a flood from the image border
+     * through non-wall pixels marks the open background. Whatever stays
+     * enclosed behind the walls — plus the first wall layer around it —
+     * is the subject. Returns an empty mask when nothing is enclosed or
+     * the subject would cover almost everything (leak guard).
+     */
+    static std::vector<uint8_t> smart_background_mask(
+        const LabImage& lab, std::span<const uint8_t> alpha,
+        double edge_threshold);
+
     static SeparationResult separate(
         const LabImage& lab, std::span<const uint8_t> alpha,
         const SeparationOptions& options = {});

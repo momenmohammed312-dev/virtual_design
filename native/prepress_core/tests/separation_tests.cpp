@@ -467,6 +467,44 @@ void test_region_voting_removes_specks() {
           "without voting the speck keeps its own plate");
 }
 
+void test_smart_background_knockout() {
+    // Wide-range soft gradient background (black to mid grey, tiny steps)
+    // around a black-outlined red square: the sharp outline is an edge
+    // wall, so the smart flood removes the whole gradient as substrate
+    // while the enclosed square survives, whatever its colours.
+    pp::ImageBuffer image = make_image(60, 60, Rgba{0, 0, 0, 255});
+    for (uint32_t y = 0; y < 60; ++y) {
+        for (uint32_t x = 0; x < 60; ++x) {
+            const uint8_t value = static_cast<uint8_t>(x * 2);
+            set_pixel(image, x, y, Rgba{value, value, value, 255});
+        }
+    }
+    fill_rect(image, 18, 18, 42, 42, Rgba{0, 0, 0, 255});
+    fill_rect(image, 20, 20, 40, 40, Rgba{255, 0, 0, 255});
+    const pp::LabImage lab = to_lab(image);
+
+    const std::vector<uint8_t> mask =
+        pp::SeparationEngine::smart_background_mask(lab, {}, 18.0);
+    check(mask.size() == static_cast<size_t>(60 * 60),
+          "smart mask covers the whole image");
+    check(!mask.empty() && mask[0] == 1,
+          "smart mask marks the gradient corner as background");
+    check(!mask.empty() && mask[30 * 60 + 30] == 0,
+          "smart mask keeps the enclosed square as subject");
+
+    pp::SeparationOptions options;
+    options.max_colors = 4;
+    options.smart_bg_knockout = true;
+    const pp::SeparationResult result =
+        pp::SeparationEngine::separate(lab, {}, options);
+    check(label_at(result, 0, 0) == -1,
+          "smart knockout substrates the dark gradient");
+    check(label_at(result, 55, 30) == -1,
+          "smart knockout substrates the mid-grey gradient");
+    check(label_at(result, 30, 30) >= 0,
+          "smart knockout keeps the enclosed subject inked");
+}
+
 void test_invalid_inputs() {
     bool threw = false;
     try {
@@ -526,6 +564,7 @@ int main() {
     test_merge_delta_e();
     test_min_coverage();
     test_region_voting_removes_specks();
+    test_smart_background_knockout();
     test_fabric_knockout();
     test_classifier();
     test_invalid_inputs();
