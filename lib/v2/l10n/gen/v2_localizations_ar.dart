@@ -616,5 +616,18 @@ class V2LocalizationsAr extends V2Localizations {
   String get bgToleranceLabel => 'سماحية الخلفية';
 
   @override
+  String get exportTargetWidthLabel => 'عرض الحبر الفعلي (مم)';
+
+  @override
+  String get exportTargetInvalid => 'أدخل قيمة بين 1 و2000 مم.';
+
+  @override
+  String get exportUseTargetSize => 'مقاس محدد لعرض الرسم';
+
+  @override
+  String get exportUseTargetSizeHint =>
+      'الرسم يُكبَّر أو يُصغَّر موحّداً ليصيب هذا العرض بالضبط.';
+
+  @override
   String get dismiss => 'إغلاق';
 }

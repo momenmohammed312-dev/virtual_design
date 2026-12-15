@@ -21,6 +21,8 @@ final class ExportState {
   const ExportState({
     this.placement = ExportPlacement.fit,
     this.sourceDpi = 300,
+    this.targetWidthEnabled = false,
+    this.targetWidthMm = 100,
     this.polarityOverride,
     this.registrationMarksOverride,
     this.busy = false,
@@ -36,6 +38,12 @@ final class ExportState {
 
   /// Source pixels per inch for [ExportPlacement.actualSize].
   final int sourceDpi;
+
+  /// Whether [targetWidthMm] drives the placement (C5 dimension contract).
+  final bool targetWidthEnabled;
+
+  /// Target ink width in millimetres when [targetWidthEnabled].
+  final double targetWidthMm;
 
   final FilmPolarity? polarityOverride;
   final bool? registrationMarksOverride;
@@ -70,6 +78,8 @@ final class ExportState {
   ExportState copyWith({
     ExportPlacement? placement,
     int? sourceDpi,
+    bool? targetWidthEnabled,
+    double? targetWidthMm,
     Object? polarityOverride = _unset,
     Object? registrationMarksOverride = _unset,
     bool? busy,
@@ -83,6 +93,8 @@ final class ExportState {
     return ExportState(
       placement: placement ?? this.placement,
       sourceDpi: sourceDpi ?? this.sourceDpi,
+      targetWidthEnabled: targetWidthEnabled ?? this.targetWidthEnabled,
+      targetWidthMm: targetWidthMm ?? this.targetWidthMm,
       polarityOverride: identical(polarityOverride, _unset)
           ? this.polarityOverride
           : polarityOverride as FilmPolarity?,
@@ -148,6 +160,31 @@ class ExportNotifier extends Notifier<ExportState> {
     );
   }
 
+  void setTargetWidthEnabled(bool value) {
+    if (_disposed || state.busy) {
+      return;
+    }
+    state = state.copyWith(
+      targetWidthEnabled: value,
+      resultPath: null,
+      resultPages: null,
+    );
+  }
+
+  void setTargetWidthMm(double value) {
+    if (_disposed || state.busy) {
+      return;
+    }
+    if (!value.isFinite || value <= 0 || value > 2000) {
+      return;
+    }
+    state = state.copyWith(
+      targetWidthMm: value,
+      resultPath: null,
+      resultPages: null,
+    );
+  }
+
   void setPolarity(FilmPolarity value) {
     if (_disposed || state.busy) {
       return;
@@ -200,6 +237,7 @@ class ExportNotifier extends Notifier<ExportState> {
       placement: state.placement,
       sourceDpi:
           state.placement == ExportPlacement.actualSize ? state.sourceDpi : null,
+      targetWidthMm: state.targetWidthEnabled ? state.targetWidthMm : null,
     );
   }
 

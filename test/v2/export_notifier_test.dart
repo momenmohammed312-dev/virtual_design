@@ -95,6 +95,19 @@ void main() {
       expect(request.sourceDpi, 600);
     });
 
+    test('target width flows into the request only when enabled', () async {
+      notifier().setTargetWidthMm(74);
+      await notifier().exportTo('x.pdf');
+      expect(fake.lastRequest!.targetWidthMm, isNull);
+
+      notifier().setTargetWidthEnabled(true);
+      await notifier().exportTo('y.pdf');
+      expect(fake.lastRequest!.targetWidthMm, 74);
+
+      notifier().setTargetWidthMm(-5);
+      expect(container.read(exportProvider).targetWidthMm, 74);
+    });
+
     test('followTemplate drops the polarity and marks overrides', () {
       container.read(jobSetupProvider.notifier)
         ..setPolarity(FilmPolarity.negative)

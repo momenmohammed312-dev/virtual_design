@@ -38,7 +38,9 @@ class ExportScreen extends ConsumerStatefulWidget {
 class _ExportScreenState extends ConsumerState<ExportScreen> {
   String? _outputPath;
   bool _sourceDpiInvalid = false;
+  bool _targetInvalid = false;
   late final TextEditingController _sourceDpiController;
+  late final TextEditingController _targetWidthController;
 
   @override
   void initState() {
@@ -46,11 +48,15 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     _sourceDpiController = TextEditingController(
       text: '${ref.read(exportProvider).sourceDpi}',
     );
+    _targetWidthController = TextEditingController(
+      text: formatDecimal(ref.read(exportProvider).targetWidthMm),
+    );
   }
 
   @override
   void dispose() {
     _sourceDpiController.dispose();
+    _targetWidthController.dispose();
     super.dispose();
   }
 
@@ -85,6 +91,16 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     }
   }
 
+  void _onTargetWidthChanged(String raw) {
+    final parsed = parseDecimal(raw.trim());
+    final valid =
+        parsed != null && parsed.isFinite && parsed > 0 && parsed <= 2000;
+    setState(() => _targetInvalid = !valid);
+    if (valid) {
+      ref.read(exportProvider.notifier).setTargetWidthMm(parsed);
+    }
+  }
+
   /// Mirrors the native placement maths for the preview only; the core
   /// recomputes and re-validates, so a drift here can never write a wrong
   /// page — at worst the preview clips.
@@ -97,6 +113,22 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     final printableW = setup.designWidthMm;
     final printableH = setup.designHeightMm;
     final margin = setup.marginMm;
+    if (state.targetWidthEnabled) {
+      // Parent-side approximation (ink spans the frame); the preview widget
+      // recomputes the exact rect from the composited plates when ready.
+      var w = state.targetWidthMm;
+      var h = w * artHeightPx / artWidthPx;
+      final tooBig = w > printableW || h > printableH;
+      w = math.min(w, printableW);
+      h = math.min(h, printableH);
+      return (
+        x: margin + (printableW - w) / 2,
+        y: margin + (printableH - h) / 2,
+        w: w,
+        h: h,
+        tooBig: tooBig,
+      );
+    }
     if (state.placement == ExportPlacement.actualSize) {
       final wMm = artWidthPx * 25.4 / state.sourceDpi;
       final hMm = artHeightPx * 25.4 / state.sourceDpi;
@@ -149,6 +181,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         _outputPath != null &&
         enabledCount > 0 &&
         !_sourceDpiInvalid &&
+        !_targetInvalid &&
         !rect.tooBig;
 
     final scene = FilmPageScene(
@@ -327,7 +360,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                 selected: state.placement == ExportPlacement.fit,
                 title: l10n.exportPlacementFit,
                 hint: l10n.exportPlacementFitHint,
-                onTap: state.busy
+                onTap: (state.busy || state.targetWidthEnabled)
                     ? null
                     : () => notifier.setPlacement(ExportPlacement.fit),
               ),
@@ -336,7 +369,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                 selected: state.placement == ExportPlacement.actualSize,
                 title: l10n.exportPlacementActual,
                 hint: l10n.exportPlacementActualHint,
-                onTap: state.busy
+                onTap: (state.busy || state.targetWidthEnabled)
                     ? null
                     : () => notifier.setPlacement(ExportPlacement.actualSize),
               ),
@@ -375,6 +408,32 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                     ],
                   ),
                 ],
+              ],
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.exportUseTargetSize),
+                subtitle: Text(l10n.exportUseTargetSizeHint),
+                value: state.targetWidthEnabled,
+                onChanged: state.busy
+                    ? null
+                    : notifier.setTargetWidthEnabled,
+              ),
+              if (state.targetWidthEnabled) ...[
+                TextField(
+                  controller: _targetWidthController,
+                  enabled: !state.busy,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: l10n.exportTargetWidthLabel,
+                    suffixText: 'mm',
+                    errorText:
+                        _targetInvalid ? l10n.exportTargetInvalid : null,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: _onTargetWidthChanged,
+                ),
               ],
             ],
           ),
@@ -754,6 +813,7 @@ class _FilmPagePreviewWithArtwork extends ConsumerStatefulWidget {
 class _FilmPagePreviewWithArtworkState
     extends ConsumerState<_FilmPagePreviewWithArtwork> {
   ui.Image? _image;
+  PlateProxy? _compositeProxy;
   String? _seenKey;
   int _generation = 0;
 
@@ -779,7 +839,9 @@ class _FilmPagePreviewWithArtworkState
       if (!mounted || generation != _generation) {
         return;
       }
-      final image = await decodePlateProxy(compositePlateProxies(proxies));
+      final composite = compositePlateProxies(proxies);
+      _compositeProxy = composite;
+      final image = await decodePlateProxy(composite);
       if (!mounted || generation != _generation) {
         image.dispose();
         return;
@@ -812,7 +874,55 @@ class _FilmPagePreviewWithArtworkState
         );
       }
     }
-    return FilmPagePreview(scene: widget.scene.withImage(_image));
+    var effectiveScene = widget.scene;
+    final exportState = ref.watch(exportProvider);
+    final composite = _compositeProxy;
+    if (exportState.targetWidthEnabled && composite != null) {
+      var minX = composite.width;
+      var maxX = -1;
+      var minY = composite.height;
+      var maxY = -1;
+      final bytes = composite.rgbaBytes;
+      for (var y = 0; y < composite.height; y++) {
+        for (var x = 0; x < composite.width; x++) {
+          final i = (y * composite.width + x) * 4;
+          if (bytes[i] != 255 || bytes[i + 1] != 255 || bytes[i + 2] != 255) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX >= 0) {
+        final inkWidthPx = maxX - minX + 1;
+        final scene = widget.scene;
+        final printableW = scene.sheetWidthMm - 2 * scene.marginMm;
+        final printableH = scene.sheetHeightMm - 2 * scene.marginMm;
+        var placedW =
+            exportState.targetWidthMm * composite.width / inkWidthPx;
+        var placedH = placedW * composite.height / composite.width;
+        if (placedW > printableW) {
+          placedH *= printableW / placedW;
+          placedW = printableW;
+        }
+        if (placedH > printableH) {
+          placedW *= printableH / placedH;
+          placedH = printableH;
+        }
+        effectiveScene = FilmPageScene(
+          sheetWidthMm: scene.sheetWidthMm,
+          sheetHeightMm: scene.sheetHeightMm,
+          marginMm: scene.marginMm,
+          artworkXmm: scene.marginMm + (printableW - placedW) / 2,
+          artworkYmm: scene.marginMm + (printableH - placedH) / 2,
+          artworkWidthMm: placedW,
+          artworkHeightMm: placedH,
+          showMarks: scene.showMarks,
+        );
+      }
+    }
+    return FilmPagePreview(scene: effectiveScene.withImage(_image));
   }
 }
 

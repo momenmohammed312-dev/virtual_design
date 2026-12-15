@@ -39,6 +39,7 @@ final class ExportRequest {
     required this.jobId,
     required this.placement,
     this.sourceDpi,
+    this.targetWidthMm,
   });
 
   final String outPath;
@@ -59,6 +60,9 @@ final class ExportRequest {
   /// null falls back to [dpi] in the core.
   final int? sourceDpi;
 
+  /// Target ink width in millimetres (C5); null = placement-driven sizing.
+  final double? targetWidthMm;
+
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -73,7 +77,8 @@ final class ExportRequest {
             other.polarity == polarity &&
             other.jobId == jobId &&
             other.placement == placement &&
-            other.sourceDpi == sourceDpi;
+            other.sourceDpi == sourceDpi &&
+            other.targetWidthMm == targetWidthMm;
   }
 
   @override
@@ -89,6 +94,7 @@ final class ExportRequest {
         jobId,
         placement,
         sourceDpi,
+        targetWidthMm,
       );
 
   @override

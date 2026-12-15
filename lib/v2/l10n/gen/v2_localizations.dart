@@ -1227,6 +1227,30 @@ abstract class V2Localizations {
   /// **'سماحية الخلفية'**
   String get bgToleranceLabel;
 
+  /// No description provided for @exportTargetWidthLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'عرض الحبر الفعلي (مم)'**
+  String get exportTargetWidthLabel;
+
+  /// No description provided for @exportTargetInvalid.
+  ///
+  /// In ar, this message translates to:
+  /// **'أدخل قيمة بين 1 و2000 مم.'**
+  String get exportTargetInvalid;
+
+  /// No description provided for @exportUseTargetSize.
+  ///
+  /// In ar, this message translates to:
+  /// **'مقاس محدد لعرض الرسم'**
+  String get exportUseTargetSize;
+
+  /// No description provided for @exportUseTargetSizeHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'الرسم يُكبَّر أو يُصغَّر موحّداً ليصيب هذا العرض بالضبط.'**
+  String get exportUseTargetSizeHint;
+
   /// No description provided for @dismiss.
   ///
   /// In ar, this message translates to:

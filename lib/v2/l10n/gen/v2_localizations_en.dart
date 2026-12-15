@@ -624,5 +624,18 @@ class V2LocalizationsEn extends V2Localizations {
   String get bgToleranceLabel => 'Background tolerance';
 
   @override
+  String get exportTargetWidthLabel => 'Actual ink width (mm)';
+
+  @override
+  String get exportTargetInvalid => 'Enter a value between 1 and 2000 mm.';
+
+  @override
+  String get exportUseTargetSize => 'Exact artwork width';
+
+  @override
+  String get exportUseTargetSizeHint =>
+      'The artwork is scaled uniformly to hit this width exactly.';
+
+  @override
   String get dismiss => 'Dismiss';
 }
