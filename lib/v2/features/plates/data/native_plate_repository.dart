@@ -338,6 +338,53 @@ final class NativePlateRepository
   }
 
   @override
+  Future<void> applyStroke(
+    int plateId,
+    List<double> xyPoints,
+    double radiusPx, {
+    required bool erase,
+  }) async {
+    final worker = await _ensureWorker();
+    await worker.request('applyStroke', <String, Object?>{
+      'plateId': plateId,
+      'points': xyPoints,
+      'radius': radiusPx,
+      'erase': erase,
+    });
+  }
+
+  @override
+  Future<bool> undoStroke(int plateId) async {
+    final worker = await _ensureWorker();
+    final data = await worker.request('plateUndo', <String, Object?>{
+      'plateId': plateId,
+    });
+    return data! as bool;
+  }
+
+  @override
+  Future<bool> redoStroke(int plateId) async {
+    final worker = await _ensureWorker();
+    final data = await worker.request('plateRedo', <String, Object?>{
+      'plateId': plateId,
+    });
+    return data! as bool;
+  }
+
+  @override
+  Future<({bool canUndo, bool canRedo})> plateHistory(int plateId) async {
+    final worker = await _ensureWorker();
+    final data = await worker.request('plateHistory', <String, Object?>{
+      'plateId': plateId,
+    });
+    final map = data! as Map<Object?, Object?>;
+    return (
+      canUndo: map['canUndo']! as bool,
+      canRedo: map['canRedo']! as bool,
+    );
+  }
+
+  @override
   Future<void> close() async {
     _cancelTimer?.cancel();
     _cancelTimer = null;
@@ -744,6 +791,48 @@ final class _WorkerSession {
     return project.commandUndo();
   }
 
+  bool applyStroke(
+    int plateId,
+    List<double> xyPoints,
+    double radiusPx,
+    bool erase,
+  ) {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    project.applyStroke(plateId, xyPoints, radiusPx, erase: erase);
+    return true;
+  }
+
+  bool plateUndo(int plateId) {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    return project.plateUndo(plateId);
+  }
+
+  bool plateRedo(int plateId) {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    return project.plateRedo(plateId);
+  }
+
+  Map<String, Object?> plateHistory(int plateId) {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    final history = project.plateHistory(plateId);
+    return <String, Object?>{
+      'canUndo': history.canUndo,
+      'canRedo': history.canRedo,
+    };
+  }
+
   PrepressExportSpec _specFromJson(Map<String, Object?> json) {
     double numberOf(String key) => (json[key]! as num).toDouble();
     return PrepressExportSpec(
@@ -847,6 +936,15 @@ Future<void> _plateWorkerMain(SendPort ready) async {
               (message['payload']! as Map).cast<String, Object?>(),
             ),
           'commandUndo' => session.commandUndo(),
+          'applyStroke' => session.applyStroke(
+              message['plateId']! as int,
+              (message['points']! as List).cast<double>(),
+              (message['radius']! as num).toDouble(),
+              message['erase']! as bool,
+            ),
+          'plateUndo' => session.plateUndo(message['plateId']! as int),
+          'plateRedo' => session.plateRedo(message['plateId']! as int),
+          'plateHistory' => session.plateHistory(message['plateId']! as int),
           _ => throw PlateFailure('Unknown plate command "$command".'),
         };
         ready.send(<String, Object?>{

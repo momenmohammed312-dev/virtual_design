@@ -1062,8 +1062,8 @@ PPStatus run_separation(PPProject_T& project, const SeparateParams& params,
     // upscale/JPEG noise without blurring colour boundaries. Alpha is
     // preserved byte-for-byte; any OpenCV failure falls back to the source.
     pp::ImageBuffer prepared = image;
-    if (prepared.format == pp::ImageFormat::rgba8 && prepared.width > 0 &&
-        prepared.height > 0 && !prepared.pixels.empty()) {
+    if (prepared.format == pp::ImageFormat::rgba8 && prepared.width >= 128 &&
+        prepared.height >= 128 && !prepared.pixels.empty()) {
         try {
             std::vector<uint8_t> saved_alpha;
             saved_alpha.reserve(static_cast<size_t>(total_pixels));
@@ -1625,10 +1625,87 @@ PPStatus PP_CALL pp_plate_apply_stroke(PPProjectHandle project,
         if (!(radius > 0.0f)) {
             return pp::fail(PP_ERR_INVALID_ARG, "pp_plate_apply_stroke: radius must be > 0");
         }
-        (void)plate_id;
-        (void)mode;
-        return pp::fail(PP_ERR_NOT_IMPLEMENTED,
-                        "pp_plate_apply_stroke is not implemented in the M1 scaffold");
+        if (mode != 0 && mode != 1) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_plate_apply_stroke: mode must be 0 (paint) or 1 (erase)");
+        }
+        if (project->plates == nullptr || plate_id >= project->plate_meta.size()) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_plate_apply_stroke: plate_id out of range");
+        }
+        const pp::BrushMode brush_mode =
+            mode == 1 ? pp::BrushMode::erase : pp::BrushMode::paint;
+        project->plates->apply_stroke(
+            plate_id,
+            std::span<const float>(xy_points,
+                                   static_cast<size_t>(point_count) * 2U),
+            radius, brush_mode);
+        project->suggestions.clear();
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_plate_undo(PPProjectHandle project,
+                                       uint32_t plate_id,
+                                       uint32_t* out_performed) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || out_performed == nullptr) {
+            return pp::fail(PP_ERR_INVALID_ARG, "pp_project_plate_undo: null argument");
+        }
+        if (project->plates == nullptr || plate_id >= project->plate_meta.size()) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_undo: plate_id out of range");
+        }
+        const bool performed = project->plates->undo(plate_id);
+        *out_performed = performed ? 1U : 0U;
+        if (performed) {
+            project->suggestions.clear();
+        }
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_plate_redo(PPProjectHandle project,
+                                       uint32_t plate_id,
+                                       uint32_t* out_performed) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || out_performed == nullptr) {
+            return pp::fail(PP_ERR_INVALID_ARG, "pp_project_plate_redo: null argument");
+        }
+        if (project->plates == nullptr || plate_id >= project->plate_meta.size()) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_redo: plate_id out of range");
+        }
+        const bool performed = project->plates->redo(plate_id);
+        *out_performed = performed ? 1U : 0U;
+        if (performed) {
+            project->suggestions.clear();
+        }
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_plate_history(PPProjectHandle project,
+                                          uint32_t plate_id,
+                                          uint32_t* out_can_undo,
+                                          uint32_t* out_can_redo) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || out_can_undo == nullptr ||
+            out_can_redo == nullptr) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_history: null argument");
+        }
+        if (project->plates == nullptr || plate_id >= project->plate_meta.size()) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_plate_history: plate_id out of range");
+        }
+        *out_can_undo = project->plates->can_undo(plate_id) ? 1U : 0U;
+        *out_can_redo = project->plates->can_redo(plate_id) ? 1U : 0U;
+        pp::set_last_error("");
+        return PP_OK;
     });
 }
 

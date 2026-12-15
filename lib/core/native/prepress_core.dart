@@ -899,6 +899,106 @@ final class PrepressProject {
     throw StateError('Command result is not a JSON object: $text');
   }
 
+  /// Applies one brush stroke to [plateId]'s delta layer.
+  ///
+  /// [xyPoints] are flat full-resolution mask coordinates (x, y pairs);
+  /// [radiusPx] is in mask pixels. Throws [PrepressCoreException] for an
+  /// unknown plate or mode.
+  void applyStroke(
+    int plateId,
+    List<double> xyPoints,
+    double radiusPx, {
+    required bool erase,
+  }) {
+    _ensureAlive();
+    if (xyPoints.isEmpty || xyPoints.length.isOdd) {
+      throw ArgumentError.value(
+        xyPoints.length,
+        'xyPoints',
+        'must hold a non-empty even number of coordinates',
+      );
+    }
+    final points = malloc<ffi.Float>(xyPoints.length);
+    try {
+      for (var i = 0; i < xyPoints.length; i++) {
+        points[i] = xyPoints[i];
+      }
+      final status = _core._bindings.pp_plate_apply_stroke(
+        _handle,
+        plateId,
+        points,
+        xyPoints.length ~/ 2,
+        radiusPx,
+        erase ? 1 : 0,
+      );
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_plate_apply_stroke', status.value);
+      }
+    } finally {
+      malloc.free(points);
+    }
+  }
+
+  /// Undoes the latest brush stroke on [plateId]; true when one was undone.
+  bool plateUndo(int plateId) {
+    _ensureAlive();
+    final out = calloc<ffi.Uint32>();
+    try {
+      final status = _core._bindings.pp_project_plate_undo(
+        _handle,
+        plateId,
+        out,
+      );
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_plate_undo', status.value);
+      }
+      return out.value != 0;
+    } finally {
+      calloc.free(out);
+    }
+  }
+
+  /// Redoes the latest undone stroke on [plateId].
+  bool plateRedo(int plateId) {
+    _ensureAlive();
+    final out = calloc<ffi.Uint32>();
+    try {
+      final status = _core._bindings.pp_project_plate_redo(
+        _handle,
+        plateId,
+        out,
+      );
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_plate_redo', status.value);
+      }
+      return out.value != 0;
+    } finally {
+      calloc.free(out);
+    }
+  }
+
+  /// Whether [plateId] currently has undo/redo strokes available.
+  ({bool canUndo, bool canRedo}) plateHistory(int plateId) {
+    _ensureAlive();
+    final canUndo = calloc<ffi.Uint32>();
+    final canRedo = calloc<ffi.Uint32>();
+    try {
+      final status = _core._bindings.pp_project_plate_history(
+        _handle,
+        plateId,
+        canUndo,
+        canRedo,
+      );
+      if (status != PPStatus.PP_OK) {
+        throw _core._failure('pp_project_plate_history', status.value);
+      }
+      return (canUndo: canUndo.value != 0, canRedo: canRedo.value != 0);
+    } finally {
+      calloc.free(canUndo);
+      calloc.free(canRedo);
+    }
+  }
+
   /// Number of plates produced by the last separation (0 before separating).
   int get plateCount {
     _ensureAlive();

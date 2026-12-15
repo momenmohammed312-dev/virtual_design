@@ -254,5 +254,10 @@
   "exportTargetInvalid": "أدخل قيمة بين 1 و2000 مم.",
   "exportUseTargetSize": "مقاس محدد لعرض الرسم",
   "exportUseTargetSizeHint": "الرسم يُكبَّر أو يُصغَّر موحّداً ليصيب هذا العرض بالضبط.",
+  "brushToggle": "الفرشاة",
+  "brushPaint": "رسم",
+  "brushErase": "ممحاة",
+  "undoStroke": "تراجع عن آخر ضربة",
+  "redoStroke": "إعادة الضربة",
   "dismiss": "إغلاق"
 }

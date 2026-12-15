@@ -56,8 +56,10 @@ struct SeparationOptions {
     /**
      * Island absorption after assignment (anti-leak): a small same-label
      * island (< `region_min_cell_px`) surrounded by a dominant neighbouring
+     * island (< `region_min_cell_px`) surrounded by a dominant neighbouring
      * label (>= `region_vote_share` of its ring) is absorbed into it.
-     * Large regions and split boundaries are untouched.
+     * Islands touching the image border are never absorbed. Large regions
+     * and split boundaries are untouched.
      */
     bool region_voting = true;
     double region_vote_share = 0.75;

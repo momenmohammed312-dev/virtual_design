@@ -455,6 +455,7 @@ SeparationResult SeparationEngine::separate(
                 continue;
             }
             const int16_t island_label = labels[start];
+            bool touches_border = false;
             component.clear();
             stack.clear();
             stack.push_back(static_cast<int32_t>(start));
@@ -467,6 +468,10 @@ SeparationResult SeparationEngine::separate(
                     static_cast<uint32_t>(index) % lab.width;
                 const uint32_t y =
                     static_cast<uint32_t>(index) / lab.width;
+                if (x == 0 || y == 0 || x + 1 == lab.width ||
+                    y + 1 == lab.height) {
+                    touches_border = true;
+                }
                 const int32_t neighbors[4] = {
                     y > 0 ? index - static_cast<int32_t>(lab.width) : -1,
                     y + 1 < lab.height
@@ -485,7 +490,8 @@ SeparationResult SeparationEngine::separate(
                     }
                 }
             }
-            if (component.size() >= options.region_min_cell_px) {
+            if (component.size() >= options.region_min_cell_px ||
+                touches_border) {
                 continue;
             }
             std::fill(ring_counts.begin(), ring_counts.end(), 0);

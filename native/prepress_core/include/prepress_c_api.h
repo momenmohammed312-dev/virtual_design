@@ -260,11 +260,36 @@ PP_API PPStatus PP_CALL pp_project_separate(PPProjectHandle project,
                                             PPProgressFn cb, void* user_data,
                                             PPJobHandle* out_job);
 
+/**
+ * Applies one brush stroke to a plate's delta layer.
+ *
+ * `xy_points` holds `point_count` (x, y) pairs in full-resolution mask
+ * pixels; `radius` is in pixels; `mode` is 0 = paint (Ink) or 1 = erase.
+ * Only touched 256x256 tiles are copied. The stroke is undoable through
+ * pp_project_plate_undo.
+ */
 PP_API PPStatus PP_CALL pp_plate_apply_stroke(PPProjectHandle project,
                                               uint32_t plate_id,
                                               const float* xy_points,
                                               uint32_t point_count,
                                               float radius, int32_t mode);
+
+/**
+ * Undoes/redoes the latest brush stroke on a plate; `out_performed`
+ * receives 1 when a stroke was actually undone/redone, else 0.
+ */
+PP_API PPStatus PP_CALL pp_project_plate_undo(PPProjectHandle project,
+                                              uint32_t plate_id,
+                                              uint32_t* out_performed);
+PP_API PPStatus PP_CALL pp_project_plate_redo(PPProjectHandle project,
+                                              uint32_t plate_id,
+                                              uint32_t* out_performed);
+
+/** Reports whether `plate_id` currently has undo/redo strokes available. */
+PP_API PPStatus PP_CALL pp_project_plate_history(PPProjectHandle project,
+                                                 uint32_t plate_id,
+                                                 uint32_t* out_can_undo,
+                                                 uint32_t* out_can_redo);
 
 /**
  * Writes one film PDF (one 1-bit DeviceGray page per enabled plate).

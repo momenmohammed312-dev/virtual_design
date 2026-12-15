@@ -30,6 +30,8 @@ final class PlatesState {
     this.suggestions = const <PlateSuggestion>[],
     this.optimizerRan = false,
     this.splitPlateId,
+    this.canUndo = false,
+    this.canRedo = false,
   });
 
   /// Path that produced [plates]; null before the first separation.
@@ -83,6 +85,10 @@ final class PlatesState {
   /// nothing to split. Only one level is exposed in the UI.
   final int? splitPlateId;
 
+  /// Brush-stroke history of the selected plate.
+  final bool canUndo;
+  final bool canRedo;
+
   bool get hasPlates => plates.isNotEmpty;
 
   bool get canSplitMerge => splitPlateId != null;
@@ -113,6 +119,8 @@ final class PlatesState {
     double? progress,
     int? progressStage,
     bool? cancelling,
+    bool? canUndo,
+    bool? canRedo,
     Object? error = _unset,
     Object? errorCode = _unset,
     List<PlateSuggestion>? suggestions,
@@ -138,6 +146,8 @@ final class PlatesState {
       progress: progress ?? this.progress,
       progressStage: progressStage ?? this.progressStage,
       cancelling: cancelling ?? this.cancelling,
+      canUndo: canUndo ?? this.canUndo,
+      canRedo: canRedo ?? this.canRedo,
       error: identical(error, _unset) ? this.error : error as String?,
       errorCode: identical(errorCode, _unset)
           ? this.errorCode
@@ -240,6 +250,10 @@ class PlatesNotifier extends Notifier<PlatesState> {
       if (_disposed) {
         return;
       }
+      final history = await repository.plateHistory(plates.first.id);
+      if (_disposed) {
+        return;
+      }
       state = PlatesState(
         sourcePath: sourcePath,
         colors: effectiveColors,
@@ -249,6 +263,8 @@ class PlatesNotifier extends Notifier<PlatesState> {
         plates: plates,
         selectedPlateId: plates.first.id,
         proxy: proxy,
+        canUndo: history.canUndo,
+        canRedo: history.canRedo,
       );
     } on PlateCancelled {
       if (_disposed) {
@@ -355,6 +371,110 @@ class PlatesNotifier extends Notifier<PlatesState> {
       }
       return false;
     }
+  }
+
+  /// Applies one brush stroke to the selected plate and reloads its
+  /// preview. [xyPoints] are flat full-resolution mask coordinates.
+  Future<bool> applyStroke(
+    List<double> xyPoints,
+    double radiusPx, {
+    required bool erase,
+  }) async {
+    final plate = state.selectedPlate;
+    if (_disposed || state.busy || plate == null || xyPoints.isEmpty) {
+      return false;
+    }
+    final repository = ref.read(plateRepositoryProvider);
+    try {
+      state = state.copyWith(busy: true, error: null, errorCode: null);
+      await repository.applyStroke(
+        plate.id,
+        xyPoints,
+        radiusPx,
+        erase: erase,
+      );
+      await _reloadSelectedPlate();
+      return true;
+    } on PlateFailure catch (failure) {
+      if (!_disposed) {
+        state = state.copyWith(
+          busy: false,
+          error: failure.details,
+          errorCode: failure.code,
+        );
+      }
+      return false;
+    } on Object catch (error) {
+      if (!_disposed) {
+        state = state.copyWith(busy: false, error: error.toString());
+      }
+      return false;
+    }
+  }
+
+  /// Undoes the latest brush stroke on the selected plate.
+  Future<bool> undoStroke() => _runStrokeHistory(undo: true);
+
+  /// Redoes the latest undone stroke on the selected plate.
+  Future<bool> redoStroke() => _runStrokeHistory(undo: false);
+
+  Future<bool> _runStrokeHistory({required bool undo}) async {
+    final plate = state.selectedPlate;
+    if (_disposed || state.busy || plate == null) {
+      return false;
+    }
+    final repository = ref.read(plateRepositoryProvider);
+    try {
+      state = state.copyWith(busy: true, error: null, errorCode: null);
+      final performed =
+          undo ? await repository.undoStroke(plate.id) : await repository.redoStroke(plate.id);
+      if (performed) {
+        await _reloadSelectedPlate();
+      } else if (!_disposed) {
+        state = state.copyWith(busy: false);
+      }
+      return performed;
+    } on PlateFailure catch (failure) {
+      if (!_disposed) {
+        state = state.copyWith(
+          busy: false,
+          error: failure.details,
+          errorCode: failure.code,
+        );
+      }
+      return false;
+    } on Object catch (error) {
+      if (!_disposed) {
+        state = state.copyWith(busy: false, error: error.toString());
+      }
+      return false;
+    }
+  }
+
+  /// Reloads the selected plate proxy + brush history after a mask change
+  /// (stroke, undo, redo); clears optimizer suggestions like other edits.
+  Future<void> _reloadSelectedPlate() async {
+    final plate = state.selectedPlate;
+    if (plate == null) {
+      return;
+    }
+    final repository = ref.read(plateRepositoryProvider);
+    final proxy = await repository.readProxy(plate.id);
+    if (_disposed) {
+      return;
+    }
+    final history = await repository.plateHistory(plate.id);
+    if (_disposed) {
+      return;
+    }
+    state = state.copyWith(
+      proxy: proxy,
+      busy: false,
+      suggestions: const <PlateSuggestion>[],
+      optimizerRan: false,
+      canUndo: history.canUndo,
+      canRedo: history.canRedo,
+    );
   }
 
   /// Parses [text] with the keyword rules and executes the matched command
@@ -514,11 +634,21 @@ class PlatesNotifier extends Notifier<PlatesState> {
       errorCode: null,
     );
     try {
-      final proxy = await ref.read(plateRepositoryProvider).readProxy(plateId);
+      final repository = ref.read(plateRepositoryProvider);
+      final proxy = await repository.readProxy(plateId);
       if (_disposed || request != _proxyRequest) {
         return;
       }
-      state = state.copyWith(proxy: proxy, busy: false);
+      final history = await repository.plateHistory(plateId);
+      if (_disposed || request != _proxyRequest) {
+        return;
+      }
+      state = state.copyWith(
+        proxy: proxy,
+        busy: false,
+        canUndo: history.canUndo,
+        canRedo: history.canRedo,
+      );
     } on Object catch (error) {
       if (_disposed || request != _proxyRequest) {
         return;

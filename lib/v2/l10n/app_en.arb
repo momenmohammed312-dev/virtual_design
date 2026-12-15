@@ -197,5 +197,10 @@
   "exportTargetInvalid": "Enter a value between 1 and 2000 mm.",
   "exportUseTargetSize": "Exact artwork width",
   "exportUseTargetSizeHint": "The artwork is scaled uniformly to hit this width exactly.",
+  "brushToggle": "Brush",
+  "brushPaint": "Paint",
+  "brushErase": "Erase",
+  "undoStroke": "Undo last stroke",
+  "redoStroke": "Redo stroke",
   "dismiss": "Dismiss"
 }

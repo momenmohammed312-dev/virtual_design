@@ -1251,6 +1251,36 @@ abstract class V2Localizations {
   /// **'الرسم يُكبَّر أو يُصغَّر موحّداً ليصيب هذا العرض بالضبط.'**
   String get exportUseTargetSizeHint;
 
+  /// No description provided for @brushToggle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الفرشاة'**
+  String get brushToggle;
+
+  /// No description provided for @brushPaint.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسم'**
+  String get brushPaint;
+
+  /// No description provided for @brushErase.
+  ///
+  /// In ar, this message translates to:
+  /// **'ممحاة'**
+  String get brushErase;
+
+  /// No description provided for @undoStroke.
+  ///
+  /// In ar, this message translates to:
+  /// **'تراجع عن آخر ضربة'**
+  String get undoStroke;
+
+  /// No description provided for @redoStroke.
+  ///
+  /// In ar, this message translates to:
+  /// **'إعادة الضربة'**
+  String get redoStroke;
+
   /// No description provided for @dismiss.
   ///
   /// In ar, this message translates to:

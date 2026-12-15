@@ -629,5 +629,20 @@ class V2LocalizationsAr extends V2Localizations {
       'الرسم يُكبَّر أو يُصغَّر موحّداً ليصيب هذا العرض بالضبط.';
 
   @override
+  String get brushToggle => 'الفرشاة';
+
+  @override
+  String get brushPaint => 'رسم';
+
+  @override
+  String get brushErase => 'ممحاة';
+
+  @override
+  String get undoStroke => 'تراجع عن آخر ضربة';
+
+  @override
+  String get redoStroke => 'إعادة الضربة';
+
+  @override
   String get dismiss => 'إغلاق';
 }

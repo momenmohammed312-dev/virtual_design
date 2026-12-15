@@ -138,6 +138,24 @@ void main() {
       expect(restored, hasLength(before.length));
     });
 
+    test('brush stroke changes the mask and undo/redo round-trips', () async {
+      await repo
+          .separate(paletteFile.path)
+          .timeout(const Duration(seconds: 30));
+      final before = await repo.maskHash(0);
+
+      await repo.applyStroke(0, <double>[4, 4], 10, erase: false);
+      expect(await repo.maskHash(0), isNot(before));
+      final history = await repo.plateHistory(0);
+      expect(history.canUndo, isTrue);
+
+      expect(await repo.undoStroke(0), isTrue);
+      expect(await repo.maskHash(0), before);
+
+      expect(await repo.redoStroke(0), isTrue);
+      expect(await repo.maskHash(0), isNot(before));
+    });
+
     test('cleans a plate mask and undoes by snapshot', () async {
       await repo
           .separate(paletteFile.path)

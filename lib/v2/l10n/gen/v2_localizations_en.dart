@@ -637,5 +637,20 @@ class V2LocalizationsEn extends V2Localizations {
       'The artwork is scaled uniformly to hit this width exactly.';
 
   @override
+  String get brushToggle => 'Brush';
+
+  @override
+  String get brushPaint => 'Paint';
+
+  @override
+  String get brushErase => 'Erase';
+
+  @override
+  String get undoStroke => 'Undo last stroke';
+
+  @override
+  String get redoStroke => 'Redo stroke';
+
+  @override
   String get dismiss => 'Dismiss';
 }

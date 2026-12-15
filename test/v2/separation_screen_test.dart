@@ -274,6 +274,25 @@ class _FakePlateRepository implements PlateRepository {
   }
 
   @override
+  Future<void> applyStroke(
+    int plateId,
+    List<double> xyPoints,
+    double radiusPx, {
+    required bool erase,
+  }) async {}
+
+  @override
+  Future<bool> undoStroke(int plateId) async => false;
+
+  @override
+  Future<bool> redoStroke(int plateId) async => false;
+
+  @override
+  Future<({bool canUndo, bool canRedo})> plateHistory(int plateId) async {
+    return (canUndo: false, canRedo: false);
+  }
+
+  @override
   Future<PlateProxy> readProxy(int plateId) {
     return Future<PlateProxy>.value(
       PlateProxy(

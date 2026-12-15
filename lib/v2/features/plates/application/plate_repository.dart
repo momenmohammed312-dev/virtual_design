@@ -42,6 +42,21 @@ abstract interface class PlateRepository {
   /// Undoes the most recent recorded command on the live session.
   Future<Map<String, Object?>> commandUndo();
 
+  /// Applies one brush stroke to [plateId] (full-resolution mask pixels).
+  Future<void> applyStroke(
+    int plateId,
+    List<double> xyPoints,
+    double radiusPx, {
+    required bool erase,
+  });
+
+  /// Undoes/redoes the latest brush stroke on [plateId].
+  Future<bool> undoStroke(int plateId);
+  Future<bool> redoStroke(int plateId);
+
+  /// Whether [plateId] currently has undo/redo strokes available.
+  Future<({bool canUndo, bool canRedo})> plateHistory(int plateId);
+
   /// Applies [settings] to [plateId] without re-separating and returns the
   /// updated plate.
   Future<Plate> setOptions(int plateId, PlateSettings settings);

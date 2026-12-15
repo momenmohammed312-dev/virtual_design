@@ -156,9 +156,12 @@ class PrepressCoreBindings {
   ///
   /// `params_json` is a flat JSON object; pass "{}" (or an empty string) for
   /// the engine defaults (up to 6 colours). Optional keys: `colors` (integer
-  /// 1..16, palette upper bound) and `threshold` (integer 0..100, an L* cutoff
-  /// for a single ink plate; requires `colors` == 1). Unknown keys or
-  /// out-of-range values are rejected with PP_ERR_INVALID_ARG. Cancellation is
+  /// 1..16, palette upper bound), `threshold` (integer 0..100, an L* cutoff
+  /// for a single ink plate; requires `colors` == 1), and `invert` (boolean;
+  /// near-black becomes substrate for light-on-dark artwork, and the
+  /// threshold comparison flips), and `bg_tolerance` (integer 0..100; corner-seeded
+  /// background isolation flood fill). Unknown keys or out-of-range values are
+  /// rejected with PP_ERR_INVALID_ARG. Cancellation is
   /// cooperative; the job handle is owned by the project. On success the
   /// previous plates are replaced.
   PPStatus pp_project_separate(
@@ -189,6 +192,12 @@ class PrepressCoreBindings {
       int Function(PPProjectHandle, ffi.Pointer<ffi.Char>, PPProgressFn,
           ffi.Pointer<ffi.Void>, ffi.Pointer<PPJobHandle>)>();
 
+  /// Applies one brush stroke to a plate's delta layer.
+  ///
+  /// `xy_points` holds `point_count` (x, y) pairs in full-resolution mask
+  /// pixels; `radius` is in pixels; `mode` is 0 = paint (Ink) or 1 = erase.
+  /// Only touched 256x256 tiles are copied. The stroke is undoable through
+  /// pp_project_plate_undo.
   PPStatus pp_plate_apply_stroke(
     PPProjectHandle project,
     int plate_id,
@@ -219,6 +228,73 @@ class PrepressCoreBindings {
   late final _pp_plate_apply_stroke = _pp_plate_apply_strokePtr.asFunction<
       int Function(
           PPProjectHandle, int, ffi.Pointer<ffi.Float>, int, double, int)>();
+
+  /// Undoes/redoes the latest brush stroke on a plate; `out_performed`
+  /// receives 1 when a stroke was actually undone/redone, else 0.
+  PPStatus pp_project_plate_undo(
+    PPProjectHandle project,
+    int plate_id,
+    ffi.Pointer<ffi.Uint32> out_performed,
+  ) {
+    return PPStatus.fromValue(_pp_project_plate_undo(
+      project,
+      plate_id,
+      out_performed,
+    ));
+  }
+
+  late final _pp_project_plate_undoPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(PPProjectHandle, ffi.Uint32,
+              ffi.Pointer<ffi.Uint32>)>>('pp_project_plate_undo');
+  late final _pp_project_plate_undo = _pp_project_plate_undoPtr.asFunction<
+      int Function(PPProjectHandle, int, ffi.Pointer<ffi.Uint32>)>();
+
+  PPStatus pp_project_plate_redo(
+    PPProjectHandle project,
+    int plate_id,
+    ffi.Pointer<ffi.Uint32> out_performed,
+  ) {
+    return PPStatus.fromValue(_pp_project_plate_redo(
+      project,
+      plate_id,
+      out_performed,
+    ));
+  }
+
+  late final _pp_project_plate_redoPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(PPProjectHandle, ffi.Uint32,
+              ffi.Pointer<ffi.Uint32>)>>('pp_project_plate_redo');
+  late final _pp_project_plate_redo = _pp_project_plate_redoPtr.asFunction<
+      int Function(PPProjectHandle, int, ffi.Pointer<ffi.Uint32>)>();
+
+  /// Reports whether `plate_id` currently has undo/redo strokes available.
+  PPStatus pp_project_plate_history(
+    PPProjectHandle project,
+    int plate_id,
+    ffi.Pointer<ffi.Uint32> out_can_undo,
+    ffi.Pointer<ffi.Uint32> out_can_redo,
+  ) {
+    return PPStatus.fromValue(_pp_project_plate_history(
+      project,
+      plate_id,
+      out_can_undo,
+      out_can_redo,
+    ));
+  }
+
+  late final _pp_project_plate_historyPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(
+              PPProjectHandle,
+              ffi.Uint32,
+              ffi.Pointer<ffi.Uint32>,
+              ffi.Pointer<ffi.Uint32>)>>('pp_project_plate_history');
+  late final _pp_project_plate_history =
+      _pp_project_plate_historyPtr.asFunction<
+          int Function(PPProjectHandle, int, ffi.Pointer<ffi.Uint32>,
+              ffi.Pointer<ffi.Uint32>)>();
 
   /// Writes one film PDF (one 1-bit DeviceGray page per enabled plate).
   ///
@@ -292,11 +368,17 @@ class PrepressCoreBindings {
   late final _pp_project_mask_hash = _pp_project_mask_hashPtr.asFunction<
       int Function(PPProjectHandle, int, ffi.Pointer<ffi.Char>, int)>();
 
-  /// Executes one typed command (flat JSON) on the project: currently
-  /// `{"name":"set_plate_enabled","plate_id":N,"enabled":bool}`. Sends a
-  /// small result JSON into `out_result_json` (capacity must be at least 256)
-  /// and records the inverse command for pp_project_command_undo. Unknown
-  /// commands, keys, or out-of-range values fail with PP_ERR_INVALID_ARG.
+  /// Executes one typed command (flat JSON) on the project. Supported names:
+  /// `set_plate_enabled` {"plate_id":N,"enabled":bool},
+  /// `set_color_count` {"colors":0..16} (0 = engine default),
+  /// `set_threshold` {"threshold":0..100} (single-ink L* cutoff), and the
+  /// mask cleanup ops `despeckle` {"plate_id":N,"min_area_px":M} and
+  /// `morph` {"plate_id":N,"op":"erode|dilate|open|close","kernel_px":odd}
+  /// whose undo entries are full-mask snapshots.
+  /// Sends a small result JSON into `out_result_json` (capacity must be at
+  /// least 256) and records the inverse command for pp_project_command_undo.
+  /// Unknown commands, keys, or out-of-range values fail with
+  /// PP_ERR_INVALID_ARG.
   PPStatus pp_project_execute_command(
     PPProjectHandle project,
     ffi.Pointer<ffi.Char> command_json,

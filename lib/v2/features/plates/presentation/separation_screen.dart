@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -29,6 +30,11 @@ class SeparationScreen extends ConsumerStatefulWidget {
 
 class _SeparationScreenState extends ConsumerState<SeparationScreen> {
   bool _negative = false;
+  bool _brushOn = false;
+  bool _erase = false;
+  double _brushMm = 4;
+  List<Offset> _strokeWidget = const <Offset>[];
+  Size _previewSize = Size.zero;
 
   @override
   void initState() {
@@ -45,6 +51,91 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
     return ref
         .read(platesProvider.notifier)
         .separate(widget.sourcePath, force: true);
+  }
+
+  ({double scale, double offsetX, double offsetY}) _previewTransform(
+    PlateProxy proxy,
+  ) {
+    final scale = math.min(
+      _previewSize.width / proxy.width,
+      _previewSize.height / proxy.height,
+    );
+    return (
+      scale: scale,
+      offsetX: (_previewSize.width - proxy.width * scale) / 2,
+      offsetY: (_previewSize.height - proxy.height * scale) / 2,
+    );
+  }
+
+  Offset? _toFullResPoint(Offset local, PlateProxy proxy) {
+    if (_previewSize.width <= 0 || _previewSize.height <= 0) {
+      return null;
+    }
+    final transform = _previewTransform(proxy);
+    if (transform.scale <= 0) {
+      return null;
+    }
+    final px = ((local.dx - transform.offsetX) / transform.scale).clamp(
+      0.0,
+      (proxy.width - 1).toDouble(),
+    );
+    final py = ((local.dy - transform.offsetY) / transform.scale).clamp(
+      0.0,
+      (proxy.height - 1).toDouble(),
+    );
+    final artwork = ref.read(artworkProvider).value;
+    final fullW = artwork?.width ?? proxy.width;
+    final fullH = artwork?.height ?? proxy.height;
+    return Offset(px * fullW / proxy.width, py * fullH / proxy.height);
+  }
+
+  double _brushWidgetWidth(PlateProxy proxy) {
+    final dpi = ref.read(jobSetupProvider).dpi;
+    final artwork = ref.read(artworkProvider).value;
+    final fullW = artwork?.width ?? proxy.width;
+    final radiusFullPx = (_brushMm / 2) * dpi / 25.4;
+    final transform = _previewTransform(proxy);
+    final scale = transform.scale > 0 ? transform.scale : 1.0;
+    return 2 * radiusFullPx * (proxy.width / fullW) * scale;
+  }
+
+  void _beginStroke(Offset local) {
+    setState(() => _strokeWidget = <Offset>[local]);
+  }
+
+  void _extendStroke(Offset local) {
+    if (_strokeWidget.isNotEmpty &&
+        (local - _strokeWidget.last).distance < 2) {
+      return;
+    }
+    setState(() => _strokeWidget = <Offset>[..._strokeWidget, local]);
+  }
+
+  Future<void> _finishStroke() async {
+    final points = _strokeWidget;
+    setState(() => _strokeWidget = const <Offset>[]);
+    final proxy = ref.read(platesProvider).proxy;
+    if (points.isEmpty || proxy == null) {
+      return;
+    }
+    final flat = <double>[];
+    for (final point in points) {
+      final full = _toFullResPoint(point, proxy);
+      if (full != null) {
+        flat
+          ..add(full.dx)
+          ..add(full.dy);
+      }
+    }
+    if (flat.isEmpty) {
+      return;
+    }
+    final dpi = ref.read(jobSetupProvider).dpi;
+    await ref.read(platesProvider.notifier).applyStroke(
+          flat,
+          (_brushMm / 2) * dpi / 25.4,
+          erase: _erase,
+        );
   }
 
   @override
@@ -311,6 +402,72 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
               ],
             ),
             const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                IconButton.filledTonal(
+                  tooltip: l10n.brushToggle,
+                  isSelected: _brushOn,
+                  onPressed: state.busy
+                      ? null
+                      : () => setState(() => _brushOn = !_brushOn),
+                  icon: const Icon(Icons.brush_outlined),
+                ),
+                if (_brushOn) ...[
+                  ChoiceChip(
+                    label: Text(l10n.brushPaint),
+                    selected: !_erase,
+                    onSelected: state.busy
+                        ? null
+                        : (_) => setState(() => _erase = false),
+                  ),
+                  ChoiceChip(
+                    label: Text(l10n.brushErase),
+                    selected: _erase,
+                    onSelected: state.busy
+                        ? null
+                        : (_) => setState(() => _erase = true),
+                  ),
+                  SizedBox(
+                    width: 200,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Slider(
+                            value: _brushMm,
+                            min: 0.5,
+                            max: 20,
+                            divisions: 39,
+                            label: '${formatDecimal(_brushMm)} mm',
+                            onChanged: state.busy
+                                ? null
+                                : (value) => setState(() => _brushMm = value),
+                          ),
+                        ),
+                        Text('${formatDecimal(_brushMm)} mm'),
+                      ],
+                    ),
+                  ),
+                ],
+                IconButton(
+                  tooltip: l10n.undoStroke,
+                  icon: const Icon(Icons.undo),
+                  onPressed: (state.canUndo && !state.busy)
+                      ? () => ref.read(platesProvider.notifier).undoStroke()
+                      : null,
+                ),
+                IconButton(
+                  tooltip: l10n.redoStroke,
+                  icon: const Icon(Icons.redo),
+                  onPressed: (state.canRedo && !state.busy)
+                      ? () => ref.read(platesProvider.notifier).redoStroke()
+                      : null,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             Expanded(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -323,7 +480,45 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
                   borderRadius: BorderRadius.circular(11),
                   child: proxy == null
                       ? const Center(child: CircularProgressIndicator())
-                      : FilmPreview(proxy: proxy, negative: _negative),
+                      : LayoutBuilder(
+                          builder: (context, constraints) {
+                            _previewSize = constraints.biggest;
+                            final stack = Stack(
+                              children: [
+                                FilmPreview(
+                                  proxy: proxy,
+                                  negative: _negative,
+                                ),
+                                if (_strokeWidget.isNotEmpty)
+                                  Positioned.fill(
+                                    child: CustomPaint(
+                                      painter: _StrokeOverlayPainter(
+                                        points: _strokeWidget,
+                                        erasing: _erase,
+                                        strokeWidth: _brushWidgetWidth(proxy),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            );
+                            if (!_brushOn || state.busy) {
+                              return stack;
+                            }
+                            return GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onPanStart: (d) =>
+                                  _beginStroke(d.localPosition),
+                              onPanUpdate: (d) =>
+                                  _extendStroke(d.localPosition),
+                              onPanEnd: (_) => _finishStroke(),
+                              onTapDown: (d) {
+                                _beginStroke(d.localPosition);
+                                _finishStroke();
+                              },
+                              child: stack,
+                            );
+                          },
+                        ),
                 ),
               ),
             ),
@@ -947,6 +1142,53 @@ class _InfoChip extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Paints the in-progress brush stroke over the film preview.
+class _StrokeOverlayPainter extends CustomPainter {
+  const _StrokeOverlayPainter({
+    required this.points,
+    required this.erasing,
+    required this.strokeWidth,
+  });
+
+  final List<Offset> points;
+  final bool erasing;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.isEmpty || size.width <= 0 || size.height <= 0) {
+      return;
+    }
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = strokeWidth
+      ..color = erasing
+          ? const Color(0xEFFFFFFF)
+          : const Color(0xCCC62828);
+    if (points.length == 1) {
+      canvas.drawCircle(points.first, strokeWidth / 2, paint);
+      return;
+    }
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final point in points.skip(1)) {
+      path.lineTo(point.dx, point.dy);
+    }
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_StrokeOverlayPainter oldDelegate) {
+    return oldDelegate.erasing != erasing ||
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.points.length != points.length ||
+        (points.isNotEmpty &&
+            oldDelegate.points.isNotEmpty &&
+            oldDelegate.points.last != points.last);
   }
 }
 

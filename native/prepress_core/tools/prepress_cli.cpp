@@ -597,6 +597,46 @@ int main(int argc, char** argv) {
                      result_buf, sizeof(result_buf)),
                  PP_ERR_INVALID_ARG, "despeckle rejects min_area_px=0");
 
+    // Brush strokes: paint dot, history, undo/redo round-trip by hash.
+    check_status(pp_project_mask_hash(project, 0, hash_buf, sizeof(hash_buf)),
+                 PP_OK, "mask hash before brush stroke");
+    const std::string stroke_hash_before(hash_buf);
+    const float stroke_points[2] = {2.0f, 2.0f};
+    check_status(
+        pp_plate_apply_stroke(project, 0, stroke_points, 1, 10.0f, 0), PP_OK,
+        "pp_plate_apply_stroke paints a dot");
+    check_status(pp_project_mask_hash(project, 0, hash_buf, sizeof(hash_buf)),
+                 PP_OK, "mask hash after stroke");
+    check(std::string(hash_buf) != stroke_hash_before,
+          "stroke changed the mask");
+    uint32_t can_undo = 0;
+    uint32_t can_redo = 0;
+    uint32_t performed = 0;
+    check_status(pp_project_plate_history(project, 0, &can_undo, &can_redo),
+                 PP_OK, "plate history after stroke");
+    check(can_undo == 1 && can_redo == 0, "history reports undo available");
+    check_status(pp_project_plate_undo(project, 0, &performed), PP_OK,
+                 "plate undo after stroke");
+    check(performed == 1, "undo performed the stroke revert");
+    check_status(pp_project_mask_hash(project, 0, hash_buf, sizeof(hash_buf)),
+                 PP_OK, "mask hash after stroke undo");
+    check(std::string(hash_buf) == stroke_hash_before,
+          "stroke undo restored the exact mask");
+    check_status(pp_project_plate_redo(project, 0, &performed), PP_OK,
+                 "plate redo after undo");
+    check(performed == 1, "redo performed the stroke");
+    check_status(pp_project_mask_hash(project, 0, hash_buf, sizeof(hash_buf)),
+                 PP_OK, "mask hash after stroke redo");
+    check(std::string(hash_buf) != stroke_hash_before,
+          "redo changed the mask again");
+    check_status(pp_project_plate_undo(project, 0, &performed), PP_OK,
+                 "plate undo after redo");
+    check_status(
+        pp_plate_apply_stroke(project, plate_count, stroke_points, 1, 2.0f, 0),
+        PP_ERR_INVALID_ARG, "apply_stroke rejects out-of-range plate");
+    check_status(pp_plate_apply_stroke(project, 0, stroke_points, 1, 2.0f, 7),
+                 PP_ERR_INVALID_ARG, "apply_stroke rejects unknown mode");
+
     PPPlateInfo plate{};
     plate.struct_size = sizeof(PPPlateInfo);
     plate.abi_version = PP_ABI_VERSION;
@@ -979,7 +1019,8 @@ int main(int argc, char** argv) {
     check_status(pp_plate_apply_stroke(project, 0, points, 1, 0.0f, 0),
                  PP_ERR_INVALID_ARG, "pp_plate_apply_stroke rejects radius == 0");
     check_status(pp_plate_apply_stroke(project, 0, points, 1, 4.0f, 0),
-                 PP_ERR_NOT_IMPLEMENTED, "pp_plate_apply_stroke is a scaffold stub");
+                 PP_ERR_INVALID_ARG,
+                 "pp_plate_apply_stroke rejects a plate with no plates separated");
     check_status(pp_project_export_pdf(project, "x.pdf", "{}", nullptr, nullptr, &job),
                  PP_ERR_INVALID_ARG,
                  "pp_project_export_pdf rejects export with no plates");

@@ -111,6 +111,25 @@ void main() {
       expect(repository.lastExecuteCommand?['kernel_px'], 5);
     });
 
+    test('applyStroke forwards and refreshes history', () async {
+      final notifier = container.read(platesProvider.notifier);
+      await notifier.separate('C:/designs/logo.png');
+
+      final ok = await notifier.applyStroke(
+        <double>[4, 4],
+        10,
+        erase: false,
+      );
+      expect(ok, isTrue);
+      expect(repository.strokeCalls, 1);
+      expect(container.read(platesProvider).canUndo, isTrue);
+
+      final undone = await notifier.undoStroke();
+      expect(undone, isTrue);
+      expect(repository.strokeUndoCalls, 1);
+      expect(container.read(platesProvider).canUndo, isFalse);
+    });
+
     test('applySentence executes the matched typed command', () async {
       final notifier = container.read(platesProvider.notifier);
       await notifier.separate('C:/designs/logo.png');
@@ -441,6 +460,41 @@ class _FakePlateRepository implements PlateRepository {
       'colors': 0,
       'threshold': -1,
     };
+  }
+
+  int strokeCalls = 0;
+  int strokeUndoCalls = 0;
+  int strokeRedoCalls = 0;
+  bool _strokeCanUndo = false;
+
+  @override
+  Future<void> applyStroke(
+    int plateId,
+    List<double> xyPoints,
+    double radiusPx, {
+    required bool erase,
+  }) async {
+    strokeCalls++;
+    _strokeCanUndo = true;
+  }
+
+  @override
+  Future<bool> undoStroke(int plateId) async {
+    strokeUndoCalls++;
+    _strokeCanUndo = false;
+    return true;
+  }
+
+  @override
+  Future<bool> redoStroke(int plateId) async {
+    strokeRedoCalls++;
+    _strokeCanUndo = true;
+    return true;
+  }
+
+  @override
+  Future<({bool canUndo, bool canRedo})> plateHistory(int plateId) async {
+    return (canUndo: _strokeCanUndo, canRedo: false);
   }
 
   @override
