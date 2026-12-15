@@ -517,6 +517,7 @@ PrepressExportSpec _toPrepressSpec(ExportRequest request) {
         : PrepressPlacement.fit,
     sourceDpi: request.sourceDpi,
     targetWidthMm: request.targetWidthMm,
+    targetHeightMm: request.targetHeightMm,
   );
 }
 

@@ -209,6 +209,55 @@ void main() {
       );
     });
 
+    test('accepts a target height and rejects both axes together', () {
+      final project = separatedProject();
+
+      project.exportPdf(
+        outPath('target-height.pdf'),
+        spec: const PrepressExportSpec(
+          pageWidthMm: 210,
+          pageHeightMm: 297,
+          dpi: 300,
+          targetHeightMm: 40,
+        ),
+      );
+      expect(File(outPath('target-height.pdf')).existsSync(), isTrue);
+
+      expect(
+        () => project.exportPdf(
+          outPath('both-axes.pdf'),
+          spec: const PrepressExportSpec(
+            pageWidthMm: 210,
+            pageHeightMm: 297,
+            dpi: 300,
+            targetWidthMm: 40,
+            targetHeightMm: 40,
+          ),
+        ),
+        throwsArgumentError,
+      );
+
+      expect(
+        () => project.exportPdf(
+          outPath('too-tall.pdf'),
+          spec: const PrepressExportSpec(
+            pageWidthMm: 210,
+            pageHeightMm: 297,
+            dpi: 300,
+            marginMm: 10,
+            targetHeightMm: 290,
+          ),
+        ),
+        throwsA(
+          isA<PrepressCoreException>().having(
+            (error) => error.status,
+            'status',
+            PrepressStatus.invalidArgument,
+          ),
+        ),
+      );
+    });
+
     test('reports export progress through the callback', () {
       final project = separatedProject();
       final events = <({double progress, int stage})>[];

@@ -49,6 +49,7 @@ def main() -> int:
     parser.add_argument("--margin-mm", type=float, default=10.0)
     parser.add_argument("--expect-pages", type=int, default=0)
     parser.add_argument("--expect-width-mm", type=float, default=0.0)
+    parser.add_argument("--expect-height-mm", type=float, default=0.0)
     parser.add_argument("--tolerance-mm", type=float, default=0.0,
                         help="0 = auto max(0.05mm, one device pixel)")
     args = parser.parse_args()
@@ -62,6 +63,8 @@ def main() -> int:
     failures = []
     union_min_x = None
     union_max_x = None
+    union_min_y = None
+    union_max_y = None
     first_left_strip = None
     first_bottom_strip = None
 
@@ -87,6 +90,8 @@ def main() -> int:
               f"of {width}x{height})")
         union_min_x = min_x if union_min_x is None else min(union_min_x, min_x)
         union_max_x = max_x if union_max_x is None else max(union_max_x, max_x)
+        union_min_y = min_y if union_min_y is None else min(union_min_y, min_y)
+        union_max_y = max_y if union_max_y is None else max(union_max_y, max_y)
 
         # Drift strips: left margin below the header band, full bottom strip.
         header_band = margin_px
@@ -118,6 +123,17 @@ def main() -> int:
                 failures.append(
                     f"union width {union_w_mm:.2f} mm outside tolerance "
                     f"of target {args.expect_width_mm:.2f} mm")
+        union_h_mm = (union_max_y - union_min_y + 1) * mm_per_px
+        print(f"union ink height: {union_h_mm:.2f} mm")
+        if args.expect_height_mm > 0:
+            error = abs(union_h_mm - args.expect_height_mm)
+            status = "PASS" if error <= tolerance else "FAIL"
+            print(f"target {args.expect_height_mm:.2f} mm: error "
+                  f"{error:.3f} mm (tol {tolerance:.3f}) -> {status}")
+            if status == "FAIL":
+                failures.append(
+                    f"union height {union_h_mm:.2f} mm outside tolerance "
+                    f"of target {args.expect_height_mm:.2f} mm")
 
     if failures:
         print("QA FAILED:")

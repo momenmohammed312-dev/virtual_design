@@ -108,6 +108,90 @@ void main() {
       expect(container.read(exportProvider).targetWidthMm, 74);
     });
 
+    test('target axis height flows only into targetHeightMm', () async {
+      notifier().setTargetWidthEnabled(true);
+      notifier().setTargetWidthMm(270);
+
+      notifier().setTargetAxis(TargetSizeAxis.height);
+      await notifier().exportTo('h.pdf');
+      expect(fake.lastRequest!.targetHeightMm, 270);
+      expect(fake.lastRequest!.targetWidthMm, isNull);
+      expect(container.read(exportProvider).targetAxis,
+          TargetSizeAxis.height);
+
+      notifier().setTargetAxis(TargetSizeAxis.width);
+      await notifier().exportTo('w.pdf');
+      expect(fake.lastRequest!.targetWidthMm, 270);
+      expect(fake.lastRequest!.targetHeightMm, isNull);
+    });
+
+    group('computeEffectiveDpi', () {
+      EffectiveDpiReport reportFor(double dpi) {
+        // Square source placed so both axes give exactly [dpi]:
+        // 1000 px over (25400/dpi mm = 1000/dpi inches) is dpi per inch.
+        final sizeMm = 25400.0 / dpi;
+        return computeEffectiveDpi(
+          sourceWidthPx: 1000,
+          sourceHeightPx: 1000,
+          placedWidthMm: sizeMm,
+          placedHeightMm: sizeMm,
+        )!;
+      }
+
+      test('severity thresholds are exact', () {
+        // Stay 0.1 away from each boundary: the helper derives the placed
+        // size through /25.4, so an exact-boundary value can land a float
+        // ULP on the wrong side of the comparison.
+        expect(reportFor(99.9).severity, EffectiveDpiSeverity.critical);
+        expect(reportFor(100.1).severity, EffectiveDpiSeverity.warning);
+        expect(reportFor(149.9).severity, EffectiveDpiSeverity.warning);
+        expect(reportFor(150.1).severity, EffectiveDpiSeverity.ok);
+        expect(reportFor(150).dpi, closeTo(150, 1e-6));
+      });
+
+      test('invalid inputs return null', () {
+        expect(
+          computeEffectiveDpi(
+            sourceWidthPx: 0,
+            sourceHeightPx: 100,
+            placedWidthMm: 100,
+            placedHeightMm: 100,
+          ),
+          isNull,
+        );
+        expect(
+          computeEffectiveDpi(
+            sourceWidthPx: 100,
+            sourceHeightPx: 100,
+            placedWidthMm: double.nan,
+            placedHeightMm: 100,
+          ),
+          isNull,
+        );
+        expect(
+          computeEffectiveDpi(
+            sourceWidthPx: 100,
+            sourceHeightPx: 100,
+            placedWidthMm: 100,
+            placedHeightMm: -5,
+          ),
+          isNull,
+        );
+      });
+
+      test('tiny source on a tall target is critical (~14.5 DPI)', () {
+        final report = computeEffectiveDpi(
+          sourceWidthPx: 120,
+          sourceHeightPx: 154,
+          placedWidthMm: 270 * 120 / 154,
+          placedHeightMm: 270,
+        );
+        expect(report, isNotNull);
+        expect(report!.dpi, closeTo(14.5, 0.1));
+        expect(report.severity, EffectiveDpiSeverity.critical);
+      });
+    });
+
     test('followTemplate drops the polarity and marks overrides', () {
       container.read(jobSetupProvider.notifier)
         ..setPolarity(FilmPolarity.negative)

@@ -104,7 +104,11 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   /// Mirrors the native placement maths for the preview only; the core
   /// recomputes and re-validates, so a drift here can never write a wrong
   /// page — at worst the preview clips.
-  ({double x, double y, double w, double h, bool tooBig}) _placementRect({
+  ///
+  /// `rawW`/`rawH` keep the intended size before preview clamping, so the
+  /// effective-DPI report never reads the clipped numbers (DELEG-FEAT-001).
+  ({double x, double y, double w, double h, double rawW, double rawH, bool tooBig})
+      _placementRect({
     required job_domain.JobSetup setup,
     required ExportState state,
     required int artWidthPx,
@@ -116,16 +120,25 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     if (state.targetWidthEnabled) {
       // Parent-side approximation (ink spans the frame); the preview widget
       // recomputes the exact rect from the composited plates when ready.
-      var w = state.targetWidthMm;
-      var h = w * artHeightPx / artWidthPx;
-      final tooBig = w > printableW || h > printableH;
-      w = math.min(w, printableW);
-      h = math.min(h, printableH);
+      final double rawW;
+      final double rawH;
+      if (state.targetAxis == TargetSizeAxis.height) {
+        rawH = state.targetWidthMm;
+        rawW = rawH * artWidthPx / artHeightPx;
+      } else {
+        rawW = state.targetWidthMm;
+        rawH = rawW * artHeightPx / artWidthPx;
+      }
+      final tooBig = rawW > printableW || rawH > printableH;
+      final w = math.min(rawW, printableW);
+      final h = math.min(rawH, printableH);
       return (
         x: margin + (printableW - w) / 2,
         y: margin + (printableH - h) / 2,
         w: w,
         h: h,
+        rawW: rawW,
+        rawH: rawH,
         tooBig: tooBig,
       );
     }
@@ -140,6 +153,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         y: margin + (printableH - h) / 2,
         w: w,
         h: h,
+        rawW: wMm,
+        rawH: hMm,
         tooBig: tooBig,
       );
     }
@@ -155,6 +170,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       y: margin + (printableH - h) / 2,
       w: w,
       h: h,
+      rawW: w,
+      rawH: h,
       tooBig: false,
     );
   }
@@ -176,6 +193,12 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       state: state,
       artWidthPx: artWidthPx,
       artHeightPx: artHeightPx,
+    );
+    final dpiReport = computeEffectiveDpi(
+      sourceWidthPx: artWidthPx,
+      sourceHeightPx: artHeightPx,
+      placedWidthMm: rect.rawW,
+      placedHeightMm: rect.rawH,
     );
     final canExport = !state.busy &&
         _outputPath != null &&
@@ -229,6 +252,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
               hasPlates: platesState.hasPlates,
               canExport: canExport,
               rectTooBig: rect.tooBig,
+              dpiReport: dpiReport,
             );
             final preview = _preview(context, scene);
 
@@ -274,6 +298,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     required bool hasPlates,
     required bool canExport,
     required bool rectTooBig,
+    required EffectiveDpiReport? dpiReport,
   }) {
     final l10n = context.l10n;
     final notifier = ref.read(exportProvider.notifier);
@@ -309,10 +334,16 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              FilledButton.tonalIcon(
-                onPressed: state.busy ? null : _pickSavePath,
-                icon: const Icon(Icons.folder_open_outlined, size: 18),
-                label: Text(l10n.exportChoosePath),
+              Flexible(
+                child: FilledButton.tonalIcon(
+                  onPressed: state.busy ? null : _pickSavePath,
+                  icon: const Icon(Icons.folder_open_outlined, size: 18),
+                  label: Text(
+                    l10n.exportChoosePath,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ),
             ],
           ),
@@ -420,19 +451,99 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                     : notifier.setTargetWidthEnabled,
               ),
               if (state.targetWidthEnabled) ...[
+                SegmentedButton<TargetSizeAxis>(
+                  segments: [
+                    ButtonSegment(
+                      value: TargetSizeAxis.width,
+                      label: Text(l10n.targetAxisWidth),
+                    ),
+                    ButtonSegment(
+                      value: TargetSizeAxis.height,
+                      label: Text(l10n.targetAxisHeight),
+                    ),
+                  ],
+                  selected: <TargetSizeAxis>{state.targetAxis},
+                  onSelectionChanged: state.busy
+                      ? null
+                      : (selection) => notifier.setTargetAxis(selection.first),
+                ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: _targetWidthController,
                   enabled: !state.busy,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
-                    labelText: l10n.exportTargetWidthLabel,
+                    labelText: state.targetAxis == TargetSizeAxis.height
+                        ? l10n.exportTargetHeightLabel
+                        : l10n.exportTargetWidthLabel,
                     suffixText: 'mm',
                     errorText:
                         _targetInvalid ? l10n.exportTargetInvalid : null,
                     border: const OutlineInputBorder(),
                   ),
                   onChanged: _onTargetWidthChanged,
+                ),
+                if (rectTooBig) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_outlined,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          l10n.exportTargetTooBig,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+              if (dpiReport != null) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Icon(
+                      switch (dpiReport.severity) {
+                        EffectiveDpiSeverity.critical =>
+                          Icons.error_outline,
+                        EffectiveDpiSeverity.warning =>
+                          Icons.warning_amber_outlined,
+                        EffectiveDpiSeverity.ok =>
+                          Icons.check_circle_outline,
+                      },
+                      size: 18,
+                      color: switch (dpiReport.severity) {
+                        EffectiveDpiSeverity.critical =>
+                          Theme.of(context).colorScheme.error,
+                        EffectiveDpiSeverity.warning =>
+                          Theme.of(context).colorScheme.tertiary,
+                        EffectiveDpiSeverity.ok =>
+                          Theme.of(context).colorScheme.onSurfaceVariant,
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${l10n.effectiveDpiLabel}: '
+                        '${dpiReport.dpi.round()} DPI — '
+                        '${switch (dpiReport.severity) {
+                          EffectiveDpiSeverity.critical =>
+                            l10n.effectiveDpiCritical,
+                          EffectiveDpiSeverity.warning =>
+                            l10n.effectiveDpiWarning,
+                          EffectiveDpiSeverity.ok => l10n.effectiveDpiOk,
+                        }}',
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ],
@@ -598,11 +709,15 @@ class _SectionCard extends StatelessWidget {
               children: [
                 Icon(icon, size: 20),
                 const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
                 ),
               ],
             ),
@@ -899,9 +1014,18 @@ class _FilmPagePreviewWithArtworkState
         final scene = widget.scene;
         final printableW = scene.sheetWidthMm - 2 * scene.marginMm;
         final printableH = scene.sheetHeightMm - 2 * scene.marginMm;
-        var placedW =
-            exportState.targetWidthMm * composite.width / inkWidthPx;
-        var placedH = placedW * composite.height / composite.width;
+        final inkHeightPx = maxY - minY + 1;
+        var placedW = 0.0;
+        var placedH = 0.0;
+        if (exportState.targetAxis == TargetSizeAxis.height) {
+          placedH =
+              exportState.targetWidthMm * composite.height / inkHeightPx;
+          placedW = placedH * composite.width / composite.height;
+        } else {
+          placedW =
+              exportState.targetWidthMm * composite.width / inkWidthPx;
+          placedH = placedW * composite.height / composite.width;
+        }
         if (placedW > printableW) {
           placedH *= printableW / placedW;
           placedW = printableW;

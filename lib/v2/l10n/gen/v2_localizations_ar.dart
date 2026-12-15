@@ -638,6 +638,31 @@ class V2LocalizationsAr extends V2Localizations {
   String get exportTargetWidthLabel => 'عرض الحبر الفعلي (مم)';
 
   @override
+  String get targetAxisWidth => 'العرض';
+
+  @override
+  String get targetAxisHeight => 'الطول';
+
+  @override
+  String get exportTargetHeightLabel => 'طول الحبر الفعلي (مم)';
+
+  @override
+  String get exportTargetTooBig =>
+      'المقاس المستهدف أكبر من منطقة الطباعة — كبر الشيت أو صغر المقاس.';
+
+  @override
+  String get effectiveDpiLabel => 'الدقة الفعالة';
+
+  @override
+  String get effectiveDpiOk => 'سليمة';
+
+  @override
+  String get effectiveDpiWarning => 'متوسطة — حواف طرية، تابع على مسؤوليتك';
+
+  @override
+  String get effectiveDpiCritical => 'منخفضة جداً — التفاصيل ستضيع';
+
+  @override
   String get exportTargetInvalid => 'أدخل قيمة بين 1 و2000 مم.';
 
   @override

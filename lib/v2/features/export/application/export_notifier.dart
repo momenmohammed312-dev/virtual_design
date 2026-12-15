@@ -23,6 +23,7 @@ final class ExportState {
     this.sourceDpi = 300,
     this.targetWidthEnabled = false,
     this.targetWidthMm = 100,
+    this.targetAxis = TargetSizeAxis.width,
     this.polarityOverride,
     this.registrationMarksOverride,
     this.busy = false,
@@ -42,8 +43,12 @@ final class ExportState {
   /// Whether [targetWidthMm] drives the placement (C5 dimension contract).
   final bool targetWidthEnabled;
 
-  /// Target ink width in millimetres when [targetWidthEnabled].
+  /// Target ink size in millimetres when [targetWidthEnabled]; applies to
+  /// the axis selected by [targetAxis] (width or height, DELEG-FEAT-001).
   final double targetWidthMm;
+
+  /// Which axis [targetWidthMm] drives.
+  final TargetSizeAxis targetAxis;
 
   final FilmPolarity? polarityOverride;
   final bool? registrationMarksOverride;
@@ -80,6 +85,7 @@ final class ExportState {
     int? sourceDpi,
     bool? targetWidthEnabled,
     double? targetWidthMm,
+    TargetSizeAxis? targetAxis,
     Object? polarityOverride = _unset,
     Object? registrationMarksOverride = _unset,
     bool? busy,
@@ -95,6 +101,7 @@ final class ExportState {
       sourceDpi: sourceDpi ?? this.sourceDpi,
       targetWidthEnabled: targetWidthEnabled ?? this.targetWidthEnabled,
       targetWidthMm: targetWidthMm ?? this.targetWidthMm,
+      targetAxis: targetAxis ?? this.targetAxis,
       polarityOverride: identical(polarityOverride, _unset)
           ? this.polarityOverride
           : polarityOverride as FilmPolarity?,
@@ -185,6 +192,17 @@ class ExportNotifier extends Notifier<ExportState> {
     );
   }
 
+  void setTargetAxis(TargetSizeAxis value) {
+    if (_disposed || state.busy) {
+      return;
+    }
+    state = state.copyWith(
+      targetAxis: value,
+      resultPath: null,
+      resultPages: null,
+    );
+  }
+
   void setPolarity(FilmPolarity value) {
     if (_disposed || state.busy) {
       return;
@@ -237,7 +255,14 @@ class ExportNotifier extends Notifier<ExportState> {
       placement: state.placement,
       sourceDpi:
           state.placement == ExportPlacement.actualSize ? state.sourceDpi : null,
-      targetWidthMm: state.targetWidthEnabled ? state.targetWidthMm : null,
+      targetWidthMm: state.targetWidthEnabled &&
+              state.targetAxis == TargetSizeAxis.width
+          ? state.targetWidthMm
+          : null,
+      targetHeightMm: state.targetWidthEnabled &&
+              state.targetAxis == TargetSizeAxis.height
+          ? state.targetWidthMm
+          : null,
     );
   }
 

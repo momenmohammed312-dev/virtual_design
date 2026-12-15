@@ -1269,6 +1269,54 @@ abstract class V2Localizations {
   /// **'عرض الحبر الفعلي (مم)'**
   String get exportTargetWidthLabel;
 
+  /// No description provided for @targetAxisWidth.
+  ///
+  /// In ar, this message translates to:
+  /// **'العرض'**
+  String get targetAxisWidth;
+
+  /// No description provided for @targetAxisHeight.
+  ///
+  /// In ar, this message translates to:
+  /// **'الطول'**
+  String get targetAxisHeight;
+
+  /// No description provided for @exportTargetHeightLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'طول الحبر الفعلي (مم)'**
+  String get exportTargetHeightLabel;
+
+  /// No description provided for @exportTargetTooBig.
+  ///
+  /// In ar, this message translates to:
+  /// **'المقاس المستهدف أكبر من منطقة الطباعة — كبر الشيت أو صغر المقاس.'**
+  String get exportTargetTooBig;
+
+  /// No description provided for @effectiveDpiLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'الدقة الفعالة'**
+  String get effectiveDpiLabel;
+
+  /// No description provided for @effectiveDpiOk.
+  ///
+  /// In ar, this message translates to:
+  /// **'سليمة'**
+  String get effectiveDpiOk;
+
+  /// No description provided for @effectiveDpiWarning.
+  ///
+  /// In ar, this message translates to:
+  /// **'متوسطة — حواف طرية، تابع على مسؤوليتك'**
+  String get effectiveDpiWarning;
+
+  /// No description provided for @effectiveDpiCritical.
+  ///
+  /// In ar, this message translates to:
+  /// **'منخفضة جداً — التفاصيل ستضيع'**
+  String get effectiveDpiCritical;
+
   /// No description provided for @exportTargetInvalid.
   ///
   /// In ar, this message translates to:

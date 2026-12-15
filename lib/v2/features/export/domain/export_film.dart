@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
@@ -10,6 +12,15 @@ enum ExportPlacement {
 
   /// Physical 1:1 size derived from [ExportRequest.sourceDpi].
   actualSize,
+}
+
+/// Which axis the C5 target size drives (DELEG-FEAT-001): exactly one.
+enum TargetSizeAxis {
+  /// Target ink width in millimetres.
+  width,
+
+  /// Target ink height in millimetres.
+  height,
 }
 
 /// Registration mark shape on the film page.
@@ -40,6 +51,7 @@ final class ExportRequest {
     required this.placement,
     this.sourceDpi,
     this.targetWidthMm,
+    this.targetHeightMm,
   });
 
   final String outPath;
@@ -63,6 +75,10 @@ final class ExportRequest {
   /// Target ink width in millimetres (C5); null = placement-driven sizing.
   final double? targetWidthMm;
 
+  /// Target ink height in millimetres (C5); mutually exclusive with
+  /// [targetWidthMm]; null = width-driven or placement-driven sizing.
+  final double? targetHeightMm;
+
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -78,7 +94,8 @@ final class ExportRequest {
             other.jobId == jobId &&
             other.placement == placement &&
             other.sourceDpi == sourceDpi &&
-            other.targetWidthMm == targetWidthMm;
+            other.targetWidthMm == targetWidthMm &&
+            other.targetHeightMm == targetHeightMm;
   }
 
   @override
@@ -95,6 +112,7 @@ final class ExportRequest {
         placement,
         sourceDpi,
         targetWidthMm,
+        targetHeightMm,
       );
 
   @override
@@ -143,6 +161,71 @@ String suggestedExportFileName({required String jobName, String? sourcePath}) {
     base = 'films';
   }
   return '${base}_films.pdf';
+}
+
+/// How serious a low effective resolution is (DELEG-FEAT-001). The
+/// thresholds are guidance only: export is never blocked by them.
+enum EffectiveDpiSeverity {
+  /// >= 150 DPI: comfortable for screen-print film.
+  ok,
+
+  /// 100..149 DPI: usable, edges will look soft.
+  warning,
+
+  /// < 100 DPI: very soft; fine detail will be lost.
+  critical,
+}
+
+/// Effective resolution of the placed artwork.
+@immutable
+final class EffectiveDpiReport {
+  const EffectiveDpiReport({required this.dpi, required this.severity});
+
+  /// Effective dots per inch at the placed physical size.
+  final double dpi;
+
+  final EffectiveDpiSeverity severity;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EffectiveDpiReport &&
+          other.dpi == dpi &&
+          other.severity == severity;
+
+  @override
+  int get hashCode => Object.hash(dpi, severity);
+}
+
+/// Computes the effective DPI of [sourceWidthPx]x[sourceHeightPx] artwork
+/// placed at [placedWidthMm]x[placedHeightMm] (unclamped intended size).
+///
+/// Returns null for non-positive or non-finite inputs. The result is the
+/// lower of the per-axis values, so a stretched axis cannot hide behind
+/// the other one.
+EffectiveDpiReport? computeEffectiveDpi({
+  required int sourceWidthPx,
+  required int sourceHeightPx,
+  required double placedWidthMm,
+  required double placedHeightMm,
+}) {
+  if (sourceWidthPx <= 0 ||
+      sourceHeightPx <= 0 ||
+      !placedWidthMm.isFinite ||
+      !placedHeightMm.isFinite ||
+      placedWidthMm <= 0 ||
+      placedHeightMm <= 0) {
+    return null;
+  }
+  final dpiX = sourceWidthPx / (placedWidthMm / 25.4);
+  final dpiY = sourceHeightPx / (placedHeightMm / 25.4);
+  final dpi = math.min(dpiX, dpiY);
+  final severity = dpi < 100.0
+      ? EffectiveDpiSeverity.critical
+      : dpi < 150.0
+          ? EffectiveDpiSeverity.warning
+          : EffectiveDpiSeverity.ok;
+  return EffectiveDpiReport(dpi: dpi, severity: severity);
 }
 
 /// The user cancelled the running export; no complete PDF was written.

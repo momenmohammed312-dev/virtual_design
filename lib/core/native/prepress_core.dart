@@ -526,6 +526,7 @@ final class PrepressExportSpec {
     this.placement = PrepressPlacement.fit,
     this.sourceDpi,
     this.targetWidthMm,
+    this.targetHeightMm,
   });
 
   /// Film sheet width in millimetres, must be in (0, 2000].
@@ -558,11 +559,20 @@ final class PrepressExportSpec {
 
   /// Target ink width in millimetres (C5 dimension contract); when set, the
   /// core scales uniformly so the ink bounding box hits it exactly and the
-  /// placement modes are overridden. Null = no target.
+  /// placement modes are overridden. Null = no width target.
   final double? targetWidthMm;
+
+  /// Target ink height in millimetres (C5); mutually exclusive with
+  /// [targetWidthMm]. Null = no height target.
+  final double? targetHeightMm;
 
   /// Native `spec_json` payload (flat object, string enums).
   Map<String, Object?> toJson() {
+    if (targetWidthMm != null && targetHeightMm != null) {
+      throw ArgumentError(
+        'Specify only one of targetWidthMm or targetHeightMm.',
+      );
+    }
     return <String, Object?>{
       'page_width_mm': pageWidthMm,
       'page_height_mm': pageHeightMm,
@@ -582,6 +592,7 @@ final class PrepressExportSpec {
           placement == PrepressPlacement.actualSize ? 'actual_size' : 'fit',
       if (sourceDpi != null) 'source_dpi': sourceDpi,
       if (targetWidthMm != null) 'target_width_mm': targetWidthMm,
+      if (targetHeightMm != null) 'target_height_mm': targetHeightMm,
     };
   }
 

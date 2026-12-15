@@ -172,21 +172,40 @@
 
 ### 4.1 ما نُفّذ
 - الملفات المضافة/المعدّلة:
-- الدوال/الواجهات:
+  - `native/prepress_core/src/core/project.cpp` — `has_target_height/target_height_mm` في `ExportSpec`، قراءة ورفض المحورين معاً في `parse_export_spec`، تعميم كتلة C5 على المحور المختار مع إعادة قياس الارتفاع عند اختيار الطول (نفس tolerance).
+  - `native/prepress_core/tools/prepress_cli.cpp` — 7 فحوص طول مستهدف.
+  - `lib/core/native/prepress_core.dart` — `PrepressExportSpec.targetHeightMm` + `ArgumentError` في `toJson` عند المحورين معاً + مفتاح JSON.
+  - `lib/v2/features/export/domain/export_film.dart` — `TargetSizeAxis`، `ExportRequest.targetHeightMm` (+ `==`/`hashCode`)، `EffectiveDpiSeverity`/`EffectiveDpiReport`/`computeEffectiveDpi` النقية (null عند مدخلات غير موجبة/غير منتهية).
+  - `lib/v2/features/export/application/export_notifier.dart` — `ExportState.targetAxis` + `setTargetAxis` + رسم المحور في `buildRequest` (نفس حقل القيمة `targetWidthMm` يغذي المحور المختار).
+  - `lib/v2/features/plates/data/native_plate_repository.dart` — تمرير `targetHeightMm`.
+  - `lib/v2/features/export/presentation/export_screen.dart` — منتقي محور (عرض/طول) + تسمية متبدلة + تحذير تجاوز منطقة الطباعة في وضع المقاس المستهدف + شارة دقة فعالة (لا تمنع التصدير) من `rawW/rawH` قبل القصّ + محور الطول في `_CompositedExportPreview` + إصلاحا فيض تخطيط (عناوين البطاقات وزرار المسار).
+  - `lib/v2/l10n/app_ar.arb` + `app_en.arb` (+المولدة) — 8 مفاتيح جديدة.
+  - `tool/qa_film.py` — `union ink height` + `--expect-height-mm` بنفس منطق التفاوت.
+- الدوال/الواجهات: كما في 3.3 حرفياً — لا تغيير في أي توقيع C ABI.
 - القرارات الصغيرة أثناء التنفيذ:
+  - رمي `ArgumentError` في `toJson` بدل الكونستركتور لأن `PrepressExportSpec` كونستركتور `const` (العقد أجاز الخيارين).
+  - اختبار حدود DPI يستخدم قيماً على بعد 0.1 من العتبات لأن الدالة المشتقة عبر `/25.4` قد تهبط ULP تحت الحد الدقيق عند 150.0 بالذات.
+  - إصلاحا فيض التخطيط لازمان لاختبار الودجت الجديد (عناوين `_SectionCard` وزرار المسار) — `Expanded` + اقتطاع.
 
 ### 4.2 الاختبارات
 | النوع | الملف | النتيجة |
 |---|---|---|
-| C++ / CTest & selftest | | |
-| FFI Export | | |
-| Dart Unit | | |
-| Widget / RTL | | |
-| `tool/qa_film.py` | | |
+| C++ / CTest & selftest | `prepress_cli.cpp` | ✅ selftest **257/257** (+7 طول مستهدف) |
+| FFI Export | `test/native/prepress_core_export_test.dart` | ✅ ضمن **35/35** (قبول طول + رفض محورين بـ ArgumentError + تجاوز منطقة الطباعة) |
+| Dart Unit | `test/v2/export_notifier_test.dart` | ✅ ضمن **103/103** (محور الطول في الطلب + حدود الدقة: 99.9 حرج، 100.1/149.9 متوسط، 150.1 سليم، null عند غير الصالح، مثال 120×154@270mm ≈ 14.5 حرج) |
+| Widget / RTL | `test/v2/export_preview_test.dart` | ✅ شاشة التصدير بالعربية RTL: تفعيل الطول المستهدف يعرض تسمية الطول + تحذير «منخفضة جداً» لصورة 120×154 عند 200mm |
+| `tool/qa_film.py` | سبايدرمان `targetHeightMm: 270` | ✅ **QA PASSED** — union height ‏270.00mm (خطأ 0.002mm، tol ‏0.085)، 4 صفحات، صفر انحراف تسجيل |
 
 ### 4.3 مخرجات الأوامر
 ```text
-<يلصق المنفّذ مخرجات: build_native.ps1 / prepress_cli --selftest / flutter analyze / flutter test / qa_film.py>
+build_native.ps1 ......... Native build complete (DLL copied to runner)
+prepress_cli --selftest .. SELFTEST PASS=257 FAIL=0 (7 target-height checks PASS)
+flutter analyze .......... No issues found!
+flutter test ............. 157 passed · 2 skipped (v2 103/103 · native 35/35)
+qa_film.py --expect-height-mm 270 (300 DPI):
+  union ink height: 270.00 mm
+  target 270.00 mm: error 0.002 mm (tol 0.085) -> PASS
+  QA PASSED (pages: 4, zero registration drift)
 ```
 
 ### 4.4 الانحراف عن العقد

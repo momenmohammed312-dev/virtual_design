@@ -646,6 +646,32 @@ class V2LocalizationsEn extends V2Localizations {
   String get exportTargetWidthLabel => 'Actual ink width (mm)';
 
   @override
+  String get targetAxisWidth => 'Width';
+
+  @override
+  String get targetAxisHeight => 'Height';
+
+  @override
+  String get exportTargetHeightLabel => 'Actual ink height (mm)';
+
+  @override
+  String get exportTargetTooBig =>
+      'Target size exceeds the printable area — enlarge the sheet or reduce the size.';
+
+  @override
+  String get effectiveDpiLabel => 'Effective resolution';
+
+  @override
+  String get effectiveDpiOk => 'healthy';
+
+  @override
+  String get effectiveDpiWarning =>
+      'medium — soft edges, continue at your own risk';
+
+  @override
+  String get effectiveDpiCritical => 'very low — detail will be lost';
+
+  @override
   String get exportTargetInvalid => 'Enter a value between 1 and 2000 mm.';
 
   @override

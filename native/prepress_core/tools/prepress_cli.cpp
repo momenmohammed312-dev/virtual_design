@@ -863,6 +863,39 @@ int main(int argc, char** argv) {
                      nullptr, nullptr, &job),
                  PP_ERR_INVALID_ARG,
                  "target width exceeding the printable area is rejected");
+    // C5 dimension contract, height axis (DELEG-FEAT-001).
+    check_status(pp_project_export_pdf(project, pdf_path_utf8.c_str(),
+                                       "{\"target_height_mm\":40}", nullptr,
+                                       nullptr, &job),
+                 PP_OK, "pp_project_export_pdf accepts a target height");
+    check(std::filesystem::exists(pdf_path),
+          "target-height export wrote the film file");
+    check_status(pp_project_export_pdf(project, pdf_path_utf8.c_str(),
+                                       "{\"target_height_mm\":0}", nullptr,
+                                       nullptr, &job),
+                 PP_ERR_INVALID_ARG, "target height of zero is rejected");
+    check_status(pp_project_export_pdf(project, pdf_path_utf8.c_str(),
+                                       "{\"target_height_mm\":5000}", nullptr,
+                                       nullptr, &job),
+                 PP_ERR_INVALID_ARG,
+                 "target height above the page limit is rejected");
+    check_status(pp_project_export_pdf(project, pdf_path_utf8.c_str(),
+                                       "{\"target_height_mm\":\"40\"}",
+                                       nullptr, nullptr, &job),
+                 PP_ERR_INVALID_ARG, "target height as text is rejected");
+    check_status(pp_project_export_pdf(
+                     project, pdf_path_utf8.c_str(),
+                     "{\"target_width_mm\":40,\"target_height_mm\":40}",
+                     nullptr, nullptr, &job),
+                 PP_ERR_INVALID_ARG,
+                 "target width and height together are rejected");
+    check_status(pp_project_export_pdf(
+                     project, pdf_path_utf8.c_str(),
+                     "{\"page_width_mm\":210,\"page_height_mm\":297,"
+                     "\"target_height_mm\":290}",
+                     nullptr, nullptr, &job),
+                 PP_ERR_INVALID_ARG,
+                 "target height exceeding the printable area is rejected");
     check_status(pp_project_plate_proxy(project, plate_count, &plate_proxy),
                  PP_ERR_INVALID_ARG,
                  "pp_project_plate_proxy rejects an out-of-range plate_id");

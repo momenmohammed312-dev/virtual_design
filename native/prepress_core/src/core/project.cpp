@@ -200,6 +200,9 @@ struct ExportSpec {
     /** Target ink width in mm (C5); placement derives from it when set. */
     bool has_target_width = false;
     double target_width_mm = 0.0;
+    /** Target ink height in mm (C5); mutually exclusive with the width. */
+    bool has_target_height = false;
+    double target_height_mm = 0.0;
 };
 
 enum class SpecValueType { null_value, boolean, number, text };
@@ -654,6 +657,26 @@ PPStatus parse_export_spec(const char* spec_json, ExportSpec& spec) {
         }
         spec.has_target_width = true;
         spec.target_width_mm = target_value->number;
+    }
+
+    const SpecValue* target_height_value =
+        find_spec_field(fields, "target_height_mm");
+    if (target_height_value != nullptr) {
+        if (target_height_value->type != SpecValueType::number ||
+            !std::isfinite(target_height_value->number) ||
+            target_height_value->number <= 0.0 ||
+            target_height_value->number > pp::kMaxPageDimensionMm) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_export_pdf: target_height_mm must be in (0, 2000]");
+        }
+        spec.has_target_height = true;
+        spec.target_height_mm = target_height_value->number;
+    }
+
+    if (spec.has_target_width && spec.has_target_height) {
+        return pp::fail(PP_ERR_INVALID_ARG,
+                        "pp_project_export_pdf: specify only one of "
+                        "target_width_mm or target_height_mm");
     }
 
     const SpecValue* job_id_value = find_spec_field(fields, "job_id");
@@ -2026,10 +2049,10 @@ PPStatus PP_CALL pp_project_export_pdf(PPProjectHandle project,
         }
 
         pp::RectMm placement;
-        if (spec.has_target_width) {
+        if (spec.has_target_width || spec.has_target_height) {
             // C5 dimension contract: scale uniformly so the ink bounding box
-            // (union over enabled plates) hits the target width exactly,
-            // then re-measure the placed ink before writing anything.
+            // (union over enabled plates) hits the target width OR height
+            // exactly, then re-measure the placed ink before writing.
             int32_t ink_min_x = static_cast<int32_t>(mask_width);
             int32_t ink_max_x = -1;
             int32_t ink_min_y = static_cast<int32_t>(mask_height);
@@ -2054,11 +2077,16 @@ PPStatus PP_CALL pp_project_export_pdf(PPProjectHandle project,
             }
             const uint32_t source_dpi =
                 spec.source_dpi != 0 ? spec.source_dpi : spec.print.dpi;
-            const uint32_t ink_width_px =
-                static_cast<uint32_t>(ink_max_x - ink_min_x + 1);
-            const double ink_width_mm =
-                pp::PrintGeometry::px_to_mm(ink_width_px, source_dpi);
-            const double scale = spec.target_width_mm / ink_width_mm;
+            const bool by_height = spec.has_target_height;
+            const double target_mm =
+                by_height ? spec.target_height_mm : spec.target_width_mm;
+            const uint32_t ink_px =
+                static_cast<uint32_t>(by_height
+                                          ? (ink_max_y - ink_min_y + 1)
+                                          : (ink_max_x - ink_min_x + 1));
+            const double ink_mm =
+                pp::PrintGeometry::px_to_mm(ink_px, source_dpi);
+            const double scale = target_mm / ink_mm;
             const double width_mm =
                 pp::PrintGeometry::px_to_mm(mask_width, source_dpi) * scale;
             const double height_mm =
@@ -2066,7 +2094,7 @@ PPStatus PP_CALL pp_project_export_pdf(PPProjectHandle project,
             if (width_mm > page.printable_width_mm ||
                 height_mm > page.printable_height_mm) {
                 return pp::fail(PP_ERR_INVALID_ARG,
-                                "pp_project_export_pdf: target width exceeds the printable area; use a larger page");
+                                "pp_project_export_pdf: target size exceeds the printable area; use a larger page");
             }
             placement.x_mm =
                 page.printable_x_mm + (page.printable_width_mm - width_mm) / 2.0;
@@ -2075,13 +2103,18 @@ PPStatus PP_CALL pp_project_export_pdf(PPProjectHandle project,
             placement.width_mm = width_mm;
             placement.height_mm = height_mm;
 
-            const double measured_mm = static_cast<double>(ink_width_px) *
-                                       (width_mm / static_cast<double>(mask_width));
+            const double measured_mm =
+                static_cast<double>(ink_px) *
+                (by_height ? (height_mm / static_cast<double>(mask_height))
+                           : (width_mm / static_cast<double>(mask_width)));
             const double tolerance =
                 std::max(0.05, 25.4 / static_cast<double>(spec.print.dpi));
-            if (std::fabs(measured_mm - spec.target_width_mm) > tolerance) {
-                return pp::fail(PP_ERR_INVALID_ARG,
-                                "pp_project_export_pdf: measured ink width is outside the ±tolerance for the target width");
+            if (std::fabs(measured_mm - target_mm) > tolerance) {
+                return pp::fail(
+                    PP_ERR_INVALID_ARG,
+                    by_height
+                        ? "pp_project_export_pdf: measured ink height is outside the ±tolerance for the target height"
+                        : "pp_project_export_pdf: measured ink width is outside the ±tolerance for the target width");
             }
         } else if (spec.actual_size) {
             const uint32_t source_dpi =
