@@ -14,7 +14,7 @@
 | **Issue المرتبط** | `VD/issues/FEAT-003-target-height-and-dpi-warning.md` |
 | **المرحلة** | M1 |
 | **الأولوية** | P1 |
-| **الحالة** | implementing |
+| **الحالة** | implemented |
 | **تاريخ الإنشاء** | 2026-12-15 |
 | **الفرع** | `feat/target-height-dpi-warning` (ينشئه المنفّذ من `main` بعد اعتماد العقد) |
 
@@ -253,3 +253,10 @@ qa_film.py --expect-height-mm 270 (300 DPI):
 ### سجل implementer — 2026-12-15T17:35:55Z
 
 اعتماد المالك وبدء التنفيذ (أمر المالك في الشات: ماشى يلا ابدء). فرع التنفيذ: feat/target-height-dpi-warning.
+
+<!-- deleg_log: 2026-12-15T17:59:18.165428+00:00 implementer implementing->implemented -->
+
+---
+### سجل implementer — 2026-12-15T17:59:18Z
+
+تسليم للمراجعة: الفرع feat/target-height-dpi-warning (b558657) مرفوع. قسم 4 مليان بالتنفيذ والأدلة: selftest 257/257، flutter test 157 passed + 2 skipped، analyze نظيف، qa_film على سبايدرمان بطول 270mm أعطى union height ‏270.00mm (خطأ 0.002mm) وصفر انحراف. بانتظار قرار المراجعة في القسم 5.
