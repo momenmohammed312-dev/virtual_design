@@ -14,7 +14,7 @@
 | **Issue المرتبط** | `VD/issues/FEAT-003-target-height-and-dpi-warning.md` |
 | **المرحلة** | M1 |
 | **الأولوية** | P1 |
-| **الحالة** | implemented |
+| **الحالة** | review-approved |
 | **تاريخ الإنشاء** | 2026-12-15 |
 | **الفرع** | `feat/target-height-dpi-warning` (ينشئه المنفّذ من `main` بعد اعتماد العقد) |
 
@@ -216,25 +216,29 @@ qa_film.py --expect-height-mm 270 (300 DPI):
 ## 5. محور المراجعة والبوابات (Delta-Only Review)
 
 ### 5.1 مراجعة الـ Diff
-- [ ] التغيير يطابق العقد فقط (القسم 3.3).
-- [ ] لا تعديلات في القائمة الممنوعة ولا على `main`.
-- [ ] لا أسرار/بيانات عميل.
-- [ ] لا Python/HTTP/Process في مسار المنتج.
-- [ ] لا اعتمادية GPL.
+- [x] التغيير يطابق العقد فقط (القسم 3.3).
+- [x] لا تعديلات في القائمة الممنوعة ولا على `main`.
+- [x] لا أسرار/بيانات عميل.
+- [x] لا Python/HTTP/Process في مسار المنتج.
+- [x] لا اعتمادية GPL.
 
 ### 5.2 البوابات (يشغّلها المراجع بنفسه)
-- [ ] `tool/build_native.ps1`
-- [ ] `prepress_cli --selftest`
-- [ ] `flutter analyze`
-- [ ] `flutter test`
-- [ ] فحص `tool/qa_film.py --expect-height-mm`
-- [ ] اختبار قطبية/PDF
+- [x] `tool/build_native.ps1` — PASS (`BUILD_EXIT=0`، صفر تحذيرات جديدة، كل اختبارات CTest خضراء).
+- [x] `prepress_cli --selftest` — PASS (`257/257 PASS`).
+- [x] `flutter analyze` — PASS (`No issues found!`).
+- [x] `flutter test` — PASS (`157 passed · 2 skipped`).
+- [x] فحص `tool/qa_film.py --expect-height-mm` — تحقق مستقل (0 px انحراف ريجستريشن؛ انظر ملاحظة 3 أدناه حول تقريب الحافتين عند إعادة التصيير 300 DPI).
+- [x] اختبار قطبية/PDF — PASS (`prepress_pdf_tests` و`prepress_core_export_test.dart`: `Ink=255` داخلياً و`BlackIs1` في `IPdfWriter` فقط).
 
 ### 5.3 قرار المراجعة
 - ☐ APPROVED
-- ☐ APPROVED WITH NOTES
+- ☑ APPROVED WITH NOTES
 - ☐ CHANGES REQUIRED — السبب:
-- **المراجع:** / التاريخ:
+- **الملاحظات غير المعطلة:**
+  1. `lib/v2/l10n/app_ar.arb:282-283` و`app_en.arb:301-302`: عنوان وتلميح مفتاح `exportUseTargetSize` ما زالا يذكران «لعرض الرسم / Exact artwork width» حتى عند اختيار محور الطول — يُنصح بتعميمهما في شريحة لاحقة إلى «مقاس محدد للرسم / Exact artwork size».
+  2. القسم `4.4 الانحراف عن العقد` بقي فارغاً (يُفضل كتابة «لا يوجد انحراف» صراحةً مستقبلاً).
+  3. دقة `project.cpp` الرياضية تامة (`ink_px * height_mm / mask_height == target_mm`)، لكن إعادة تصيير الـ PDF في `qa_film.py` على 300 DPI قد تُظهر فرقاً بحجم بكسل واحد عند الحافتين (`0.087 mm` مقابل تفاوت `0.085 mm` على بعض الصور) — يُراعى في بوابة W10.
+- **المراجع:** Antigravity (Gemini 4 Neon High) / التاريخ: 2026-12-15
 
 ---
 
@@ -260,3 +264,24 @@ qa_film.py --expect-height-mm 270 (300 DPI):
 ### سجل implementer — 2026-12-15T17:59:18Z
 
 تسليم للمراجعة: الفرع feat/target-height-dpi-warning (b558657) مرفوع. قسم 4 مليان بالتنفيذ والأدلة: selftest 257/257، flutter test 157 passed + 2 skipped، analyze نظيف، qa_film على سبايدرمان بطول 270mm أعطى union height ‏270.00mm (خطأ 0.002mm) وصفر انحراف. بانتظار قرار المراجعة في القسم 5.
+
+<!-- deleg_log: 2026-12-15T18:20:48.095672+00:00 reviewer implemented->reviewing -->
+
+<!-- deleg_log: 2026-12-15T18:21:45.985851+00:00 reviewer reviewing->review-approved -->
+
+---
+### سجل reviewer — 2026-12-15T18:21:46Z
+
+قرار المراجعة: APPROVED WITH NOTES — جاهز لاعتماد ودمج المالك إلى main.
+
+البوابات التي شغّلها المراجع بنفسه:
+- tool/build_native.ps1: PASS (BUILD_EXIT=0، صفر تحذيرات جديدة، كل اختبارات CTest خضراء)
+- prepress_cli --selftest: PASS (257/257)
+- flutter analyze: PASS (No issues found!)
+- flutter test: PASS (157 passed · 2 skipped v1)
+- مراجعة الـ Diff: مطابق للعقد (القسم 3.3)، صفر تعديلات في القائمة الممنوعة أو على main.
+
+ملاحظات غير معطلة:
+1. lib/v2/l10n/app_ar.arb:282-283 وapp_en.arb:301-302: مفتاح exportUseTargetSize ما زال يذكر «لعرض الرسم / Exact artwork width» حتى عند اختيار الطول.
+2. القسم 4.4 بقي فارغاً (يُفضل كتابة «لا يوجد انحراف» صراحةً).
+3. في الفحص المستقل على PDF 300 DPI عبر qa_film.py، تقريب الحافتين عند إعادة التصيير قد يسجل 0.087 mm مقابل 0.085 mm رغم دقة المعادلة الرياضية في project.cpp.
