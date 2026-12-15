@@ -583,6 +583,36 @@ int main(int argc, char** argv) {
                                      nullptr, nullptr, &job),
                  PP_OK, "baseline separation restored after smart_bg checks");
 
+    // User selection: click on the white field keeps only white pixels,
+    // which are substrate, so no plates remain; clearing restores them.
+    check_status(pp_project_selection_click(project, 99.0f, 99.0f, 14.0f),
+                 PP_ERR_INVALID_ARG, "selection click out of range rejected");
+    check_status(pp_project_selection_click(project, 3.0f, 3.0f, 14.0f), PP_OK,
+                 "selection click on the white field");
+    check_status(pp_project_separate(project, "{\"colors\":2}",
+                                     nullptr, nullptr, &job),
+                 PP_OK, "separate with click selection");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after click selection");
+    check(plate_count == 0,
+          "click selection on substrate leaves no plates");
+    check_status(pp_project_selection_rect(project, 0.0f, 0.0f, 1.0f, 1.0f),
+                 PP_OK, "selection rect replaces the click region");
+    check_status(pp_project_separate(project, "{\"colors\":2}",
+                                     nullptr, nullptr, &job),
+                 PP_OK, "separate with rect selection");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after rect selection");
+    check(plate_count >= 1, "rect selection keeps the red pixel plate");
+    check_status(pp_project_selection_clear(project), PP_OK,
+                 "selection clear");
+    check_status(pp_project_separate(project,
+                                     "{\"colors\":2,\"bg_tolerance\":30}",
+                                     nullptr, nullptr, &job),
+                 PP_OK, "baseline separation restored after selection checks");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after selection clear");
+
     // Mask cleanup commands: despeckle + morph with snapshot undo.
     check_status(pp_project_mask_hash(project, 0, hash_buf, sizeof(hash_buf)),
                  PP_OK, "mask hash before cleanup commands");

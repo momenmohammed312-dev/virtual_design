@@ -20,6 +20,7 @@ final class PlatesState {
     this.invert,
     this.bgTolerance,
     this.smartBg = false,
+    this.selectionActive = false,
     this.selectedPlateId,
     this.proxy,
     this.busy = false,
@@ -54,6 +55,9 @@ final class PlatesState {
 
   /// Smart edge-barrier background knockout is on (overrides [bgTolerance]).
   final bool smartBg;
+
+  /// A user selection keep-region restricts the current plates.
+  final bool selectionActive;
 
   /// 0-based plate id currently shown in the film preview.
   final int? selectedPlateId;
@@ -118,6 +122,7 @@ final class PlatesState {
     Object? invert = _unset,
     Object? bgTolerance = _unset,
     bool? smartBg,
+    bool? selectionActive,
     Object? selectedPlateId = _unset,
     Object? proxy = _unset,
     bool? busy,
@@ -144,6 +149,7 @@ final class PlatesState {
           ? this.bgTolerance
           : bgTolerance as double?,
       smartBg: smartBg ?? this.smartBg,
+      selectionActive: selectionActive ?? this.selectionActive,
       selectedPlateId: identical(selectedPlateId, _unset)
           ? this.selectedPlateId
           : selectedPlateId as int?,
@@ -172,6 +178,11 @@ class PlatesNotifier extends Notifier<PlatesState> {
   int _proxyRequest = 0;
   int _separationRequest = 0;
   bool _disposed = false;
+
+  /// Recorded selection operations ('click'/'rect' + full-res coords),
+  /// replayed after every re-import separation so the keep-region
+  /// survives palette changes. Cleared when the source path changes.
+  final List<(String, List<double>)> _selOps = <(String, List<double>)>[];
 
   @override
   PlatesState build() {
@@ -206,6 +217,9 @@ class PlatesNotifier extends Notifier<PlatesState> {
     final effectiveInvert = invert ?? state.invert;
     final effectiveBg = bgTolerance ?? state.bgTolerance;
     final effectiveSmart = smartBg ?? state.smartBg;
+    if (state.sourcePath != sourcePath) {
+      _selOps.clear();
+    }
     if (!force &&
         state.sourcePath == sourcePath &&
         state.plates.isNotEmpty &&
@@ -225,6 +239,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
       invert: effectiveInvert,
       bgTolerance: effectiveBg,
       smartBg: effectiveSmart,
+      selectionActive: _selOps.isNotEmpty,
       busy: true,
       progress: 0.0,
     );
@@ -272,12 +287,20 @@ class PlatesNotifier extends Notifier<PlatesState> {
         invert: effectiveInvert,
         bgTolerance: effectiveBg,
         smartBg: effectiveSmart,
+        selectionActive: _selOps.isNotEmpty,
         plates: plates,
         selectedPlateId: plates.first.id,
         proxy: proxy,
         canUndo: history.canUndo,
         canRedo: history.canRedo,
       );
+      if (_selOps.isNotEmpty) {
+        await _replaySelection();
+        if (_disposed || request != _separationRequest) {
+          return;
+        }
+        state = state.copyWith(busy: false);
+      }
     } on PlateCancelled {
       if (_disposed) {
         return;
@@ -493,6 +516,148 @@ class PlatesNotifier extends Notifier<PlatesState> {
     );
   }
 
+  /// Adds the region around full-resolution pixel ([x], [y]) to the user
+  /// selection and re-separates with the current parameters.
+  Future<bool> applySelectionClick(double x, double y) async {
+    final repository = ref.read(plateRepositoryProvider);
+    try {
+      await repository.selectionClick(x, y);
+      _selOps.add(('click', <double>[x, y]));
+      await _reseparateWithSelection(active: true);
+      return true;
+    } on PlateFailure catch (failure) {
+      if (!_disposed) {
+        state = state.copyWith(
+          busy: false,
+          error: failure.details,
+          errorCode: failure.code,
+        );
+      }
+      return false;
+    } on Object catch (error) {
+      if (!_disposed) {
+        state = state.copyWith(busy: false, error: error.toString());
+      }
+      return false;
+    }
+  }
+
+  /// Replaces the user selection with the rectangle ([x0], [y0])..([x1],
+  /// [y1]) in full-resolution pixels and re-separates.
+  Future<bool> applySelectionRect(
+    double x0,
+    double y0,
+    double x1,
+    double y1,
+  ) async {
+    final repository = ref.read(plateRepositoryProvider);
+    try {
+      await repository.selectionRect(x0, y0, x1, y1);
+      _selOps
+        ..clear()
+        ..add(('rect', <double>[x0, y0, x1, y1]));
+      await _reseparateWithSelection(active: true);
+      return true;
+    } on PlateFailure catch (failure) {
+      if (!_disposed) {
+        state = state.copyWith(
+          busy: false,
+          error: failure.details,
+          errorCode: failure.code,
+        );
+      }
+      return false;
+    } on Object catch (error) {
+      if (!_disposed) {
+        state = state.copyWith(busy: false, error: error.toString());
+      }
+      return false;
+    }
+  }
+
+  /// Removes the user selection and re-separates the full image.
+  Future<bool> clearSelection() async {
+    final repository = ref.read(plateRepositoryProvider);
+    try {
+      await repository.clearSelection();
+      _selOps.clear();
+      await _reseparateWithSelection(active: false);
+      return true;
+    } on PlateFailure catch (failure) {
+      if (!_disposed) {
+        state = state.copyWith(
+          busy: false,
+          error: failure.details,
+          errorCode: failure.code,
+        );
+      }
+      return false;
+    } on Object catch (error) {
+      if (!_disposed) {
+        state = state.copyWith(busy: false, error: error.toString());
+      }
+      return false;
+    }
+  }
+
+  /// Re-separates through the typed command executor with the current
+  /// parameters, so the native keep-region applies without re-import.
+  Future<void> _reseparateWithSelection({required bool active}) async {
+    if (_disposed || state.sourcePath == null) {
+      return;
+    }
+    final repository = ref.read(plateRepositoryProvider);
+    final colors = state.colors;
+    final threshold = state.threshold;
+    final invert = state.invert ?? false;
+    final bgTolerance = state.bgTolerance;
+    state = state.copyWith(busy: true, error: null, errorCode: null);
+    if (colors == 1 && threshold != null) {
+      await repository.executeCommand(<String, Object?>{
+        'name': 'set_threshold',
+        'threshold': threshold,
+        if (invert) 'invert': true,
+        if (bgTolerance != null) 'bg_tolerance': bgTolerance,
+        if (state.smartBg) 'smart_bg': true,
+      });
+    } else {
+      await repository.executeCommand(<String, Object?>{
+        'name': 'set_color_count',
+        'colors': colors ?? 0,
+        if (invert) 'invert': true,
+        if (bgTolerance != null) 'bg_tolerance': bgTolerance,
+        if (state.smartBg) 'smart_bg': true,
+      });
+    }
+    await _refreshAfterCommand(
+      colors: colors,
+      threshold: threshold,
+      invert: state.invert,
+      bgTolerance: bgTolerance,
+      smartBg: state.smartBg,
+      selectionActive: active,
+      reselectFirst: true,
+    );
+    if (!_disposed) {
+      state = state.copyWith(busy: false);
+    }
+  }
+
+  /// Replays the recorded selection operations on the worker session
+  /// (after a re-import separation cleared the native keep-region) and
+  /// re-separates through the command executor.
+  Future<void> _replaySelection() async {
+    final repository = ref.read(plateRepositoryProvider);
+    for (final (kind, coords) in _selOps) {
+      if (kind == 'rect') {
+        await repository.selectionRect(coords[0], coords[1], coords[2], coords[3]);
+      } else {
+        await repository.selectionClick(coords[0], coords[1]);
+      }
+    }
+    await _reseparateWithSelection(active: true);
+  }
+
   /// Parses [text] with the keyword rules and executes the matched command
   /// on the worker session (C2 layer 1). Returns [PlateCommandOutcome.noMatch]
   /// when no rule applies; failures land in [PlatesState.error].
@@ -590,6 +755,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
     bool? invert,
     Object? bgTolerance = _unset,
     bool? smartBg,
+    bool? selectionActive,
     bool reselectFirst = false,
   }) async {
     final repository = ref.read(plateRepositoryProvider);
@@ -616,6 +782,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
           ? state.bgTolerance
           : bgTolerance as double?,
       smartBg: smartBg ?? state.smartBg,
+      selectionActive: selectionActive ?? state.selectionActive,
       plates: updated,
       selectedPlateId: selectedId,
       proxy: proxy,

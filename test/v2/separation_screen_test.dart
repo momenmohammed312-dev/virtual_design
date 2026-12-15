@@ -275,6 +275,15 @@ class _FakePlateRepository implements PlateRepository {
   }
 
   @override
+  Future<void> selectionClick(double x, double y) async {}
+
+  @override
+  Future<void> selectionRect(double x0, double y0, double x1, double y1) async {}
+
+  @override
+  Future<void> clearSelection() async {}
+
+  @override
   Future<void> applyStroke(
     int plateId,
     List<double> xyPoints,

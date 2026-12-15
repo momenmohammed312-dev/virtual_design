@@ -33,6 +33,10 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
   bool _brushOn = false;
   bool _erase = false;
   double _brushMm = 4;
+  bool _selectionMode = false;
+  bool _selectionClickTool = true;
+  Offset? _rectStart;
+  Offset? _rectCurrent;
   List<Offset> _strokeWidget = const <Offset>[];
   Size _previewSize = Size.zero;
 
@@ -135,6 +139,29 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
           flat,
           (_brushMm / 2) * dpi / 25.4,
           erase: _erase,
+        );
+  }
+
+  Future<void> _finishRectSelection(PlateProxy proxy) async {
+    final start = _rectStart;
+    final current = _rectCurrent;
+    setState(() {
+      _rectStart = null;
+      _rectCurrent = null;
+    });
+    if (start == null || current == null) {
+      return;
+    }
+    final a = _toFullResPoint(start, proxy);
+    final b = _toFullResPoint(current, proxy);
+    if (a == null || b == null) {
+      return;
+    }
+    await ref.read(platesProvider.notifier).applySelectionRect(
+          math.min(a.dx, b.dx),
+          math.min(a.dy, b.dy),
+          math.max(a.dx, b.dx),
+          math.max(a.dy, b.dy),
         );
   }
 
@@ -467,6 +494,38 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
                       ? () => ref.read(platesProvider.notifier).redoStroke()
                       : null,
                 ),
+                IconButton.filledTonal(
+                  tooltip: l10n.selectionToggle,
+                  isSelected: _selectionMode,
+                  onPressed: state.busy
+                      ? null
+                      : () => setState(() => _selectionMode = !_selectionMode),
+                  icon: const Icon(Icons.touch_app_outlined),
+                ),
+                if (_selectionMode) ...[
+                  ChoiceChip(
+                    label: Text(l10n.selectionClickTool),
+                    selected: _selectionClickTool,
+                    onSelected: state.busy
+                        ? null
+                        : (_) => setState(() => _selectionClickTool = true),
+                  ),
+                  ChoiceChip(
+                    label: Text(l10n.selectionRectTool),
+                    selected: !_selectionClickTool,
+                    onSelected: state.busy
+                        ? null
+                        : (_) => setState(() => _selectionClickTool = false),
+                  ),
+                  IconButton(
+                    tooltip: l10n.clearSelection,
+                    icon: const Icon(Icons.clear_all_outlined),
+                    onPressed: (state.selectionActive && !state.busy)
+                        ? () =>
+                            ref.read(platesProvider.notifier).clearSelection()
+                        : null,
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 12),
@@ -501,9 +560,59 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
                                       ),
                                     ),
                                   ),
+                                if (_rectStart != null && _rectCurrent != null)
+                                  Positioned.fill(
+                                    child: CustomPaint(
+                                      painter: _RectOverlayPainter(
+                                        rect: Rect.fromPoints(
+                                          _rectStart!,
+                                          _rectCurrent!,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                               ],
                             );
-                            if (!_brushOn || state.busy) {
+                            if (state.busy) {
+                              return stack;
+                            }
+                            if (_selectionMode) {
+                              return GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTapDown: _selectionClickTool
+                                    ? (d) {
+                                        final point = _toFullResPoint(
+                                          d.localPosition,
+                                          proxy,
+                                        );
+                                        if (point != null) {
+                                          ref
+                                              .read(platesProvider.notifier)
+                                              .applySelectionClick(
+                                                point.dx,
+                                                point.dy,
+                                              );
+                                        }
+                                      }
+                                    : null,
+                                onPanStart: _selectionClickTool
+                                    ? null
+                                    : (d) => setState(() {
+                                          _rectStart = d.localPosition;
+                                          _rectCurrent = d.localPosition;
+                                        }),
+                                onPanUpdate: _selectionClickTool
+                                    ? null
+                                    : (d) => setState(() {
+                                          _rectCurrent = d.localPosition;
+                                        }),
+                                onPanEnd: _selectionClickTool
+                                    ? null
+                                    : (_) => _finishRectSelection(proxy),
+                                child: stack,
+                              );
+                            }
+                            if (!_brushOn) {
                               return stack;
                             }
                             return GestureDetector(
@@ -1144,6 +1253,33 @@ class _InfoChip extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Paints the in-progress selection rectangle over the film preview.
+class _RectOverlayPainter extends CustomPainter {
+  const _RectOverlayPainter({required this.rect});
+
+  final Rect rect;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (rect.isEmpty) {
+      return;
+    }
+    final fill = Paint()..color = const Color(0x331976D2);
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = const Color(0xFF1976D2);
+    canvas
+      ..drawRect(rect, fill)
+      ..drawRect(rect, stroke);
+  }
+
+  @override
+  bool shouldRepaint(_RectOverlayPainter oldDelegate) {
+    return oldDelegate.rect != rect;
   }
 }
 

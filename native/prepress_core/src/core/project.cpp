@@ -1126,6 +1126,21 @@ PPStatus run_separation(PPProject_T& project, const SeparateParams& params,
         bg_mask = compute_corner_bg_mask(
             lab, alpha, static_cast<double>(params.bg_tolerance));
     }
+    // User selection: outside the keep-region is substrate in both paths.
+    if (!project.selection_mask.empty()) {
+        const size_t sel_count =
+            static_cast<size_t>(image.width) * image.height;
+        if (project.selection_mask.size() == sel_count) {
+            if (bg_mask.empty()) {
+                bg_mask.assign(sel_count, 0);
+            }
+            for (size_t i = 0; i < sel_count; ++i) {
+                if (project.selection_mask[i] == 0) {
+                    bg_mask[i] = 1;
+                }
+            }
+        }
+    }
     pp::SeparationResult result;
     if (params.has_threshold) {
         result = build_threshold_result(lab, alpha, params.threshold,
@@ -1142,6 +1157,7 @@ PPStatus run_separation(PPProject_T& project, const SeparateParams& params,
         }
         options.smart_bg_knockout = params.smart_bg;
         options.bg_edge_threshold = static_cast<double>(params.bg_edge);
+        options.selection = project.selection_mask;
         result = pp::SeparationEngine::separate(lab, alpha, options);
     }
     job.progress.store(0.7F, std::memory_order_relaxed);
@@ -1635,6 +1651,7 @@ PPStatus PP_CALL pp_project_import(PPProjectHandle project,
         project->sep_bg_tolerance = 0.0;
         project->sep_smart_bg = false;
         project->sep_bg_edge = 12.0;
+        project->selection_mask.clear();
 
         job.progress.store(1.0F, std::memory_order_relaxed);
         report_progress(cb, job, 1.0F, kStageDone, user_data);
@@ -1773,6 +1790,138 @@ PPStatus PP_CALL pp_project_plate_history(PPProjectHandle project,
         }
         *out_can_undo = project->plates->can_undo(plate_id) ? 1U : 0U;
         *out_can_redo = project->plates->can_redo(plate_id) ? 1U : 0U;
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_selection_click(PPProjectHandle project, float x,
+                                             float y,
+                                             float edge_threshold) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || project->image == nullptr ||
+            project->image->empty()) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_selection_click: no image imported");
+        }
+        if (!(edge_threshold > 0.0f)) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_selection_click: edge_threshold must "
+                            "be > 0");
+        }
+        const pp::ImageBuffer& image = *project->image;
+        const int32_t seed_x = static_cast<int32_t>(x);
+        const int32_t seed_y = static_cast<int32_t>(y);
+        if (seed_x < 0 || seed_y < 0 ||
+            seed_x >= static_cast<int32_t>(image.width) ||
+            seed_y >= static_cast<int32_t>(image.height)) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_selection_click: seed out of range");
+        }
+        const std::vector<uint8_t> alpha = alpha_channel(image);
+        const pp::LabImage lab =
+            pp::ColorManager::rgba_to_lab(image, pp::IccProfile::srgb());
+        const size_t pixel_count =
+            static_cast<size_t>(image.width) * image.height;
+        const auto visible = [&](size_t index) {
+            return alpha.empty() || alpha[index] != 0;
+        };
+        const size_t seed =
+            static_cast<size_t>(seed_y) * image.width +
+            static_cast<size_t>(seed_x);
+        if (!visible(seed)) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_selection_click: seed is transparent");
+        }
+        if (project->selection_mask.size() != pixel_count) {
+            project->selection_mask.assign(pixel_count, 0);
+        }
+        const double threshold_sq =
+            static_cast<double>(edge_threshold) * edge_threshold;
+        const auto step_sq = [&](size_t first, size_t second) {
+            const float* a = lab.pixels.data() + first * 3U;
+            const float* b = lab.pixels.data() + second * 3U;
+            const double dl = a[0] - b[0];
+            const double da = a[1] - b[1];
+            const double db = a[2] - b[2];
+            return dl * dl + da * da + db * db;
+        };
+        std::vector<uint8_t> visited(pixel_count, 0);
+        std::vector<size_t> stack{seed};
+        visited[seed] = 1;
+        project->selection_mask[seed] = 1;
+        while (!stack.empty()) {
+            const size_t index = stack.back();
+            stack.pop_back();
+            const uint32_t cx = static_cast<uint32_t>(index % image.width);
+            const uint32_t cy = static_cast<uint32_t>(index / image.width);
+            const size_t neighbors[4] = {
+                cy > 0 ? index - image.width : pixel_count,
+                cy + 1 < image.height ? index + image.width : pixel_count,
+                cx > 0 ? index - 1 : pixel_count,
+                cx + 1 < image.width ? index + 1 : pixel_count,
+            };
+            for (const size_t neighbor : neighbors) {
+                if (neighbor < pixel_count && visible(neighbor) &&
+                    !visited[neighbor] &&
+                    step_sq(index, neighbor) <= threshold_sq) {
+                    visited[neighbor] = 1;
+                    project->selection_mask[neighbor] = 1;
+                    stack.push_back(neighbor);
+                }
+            }
+        }
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_selection_rect(PPProjectHandle project, float x0,
+                                           float y0, float x1, float y1) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr || project->image == nullptr ||
+            project->image->empty()) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_selection_rect: no image imported");
+        }
+        const pp::ImageBuffer& image = *project->image;
+        const int32_t width = static_cast<int32_t>(image.width);
+        const int32_t height = static_cast<int32_t>(image.height);
+        const auto clamp_coord = [](float value, int32_t limit) {
+            const int32_t coord = static_cast<int32_t>(value);
+            return std::max<int32_t>(0, std::min<int32_t>(coord, limit - 1));
+        };
+        int32_t left = clamp_coord(x0, width);
+        int32_t right = clamp_coord(x1, width);
+        int32_t top = clamp_coord(y0, height);
+        int32_t bottom = clamp_coord(y1, height);
+        if (right < left) {
+            std::swap(left, right);
+        }
+        if (bottom < top) {
+            std::swap(top, bottom);
+        }
+        const size_t pixel_count =
+            static_cast<size_t>(image.width) * image.height;
+        project->selection_mask.assign(pixel_count, 0);
+        for (int32_t y = top; y <= bottom; ++y) {
+            const size_t row = static_cast<size_t>(y) * image.width;
+            for (int32_t x = left; x <= right; ++x) {
+                project->selection_mask[row + static_cast<size_t>(x)] = 1;
+            }
+        }
+        pp::set_last_error("");
+        return PP_OK;
+    });
+}
+
+PPStatus PP_CALL pp_project_selection_clear(PPProjectHandle project) {
+    return pp::guard([&]() -> PPStatus {
+        if (project == nullptr) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_selection_clear: null project");
+        }
+        project->selection_mask.clear();
         pp::set_last_error("");
         return PP_OK;
     });

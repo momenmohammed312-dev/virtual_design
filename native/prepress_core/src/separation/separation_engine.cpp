@@ -415,6 +415,12 @@ SeparationResult SeparationEngine::separate(
                         "SeparationEngine::separate: alpha size does not match "
                         "width * height");
     }
+    if (!options.selection.empty() &&
+        options.selection.size() != pixel_count) {
+        throw CoreError(PP_ERR_INVALID_ARG,
+                        "SeparationEngine::separate: selection size does not "
+                        "match width * height");
+    }
     if (options.max_colors == 0 || options.max_colors > kMaxColors) {
         throw CoreError(PP_ERR_INVALID_ARG,
                         "SeparationEngine::separate: max_colors must be 1..64");
@@ -517,7 +523,11 @@ SeparationResult SeparationEngine::separate(
             }
         }
     }
+    const bool has_selection = !options.selection.empty();
     const auto is_substrate_at = [&](size_t index) {
+        if (has_selection && options.selection[index] == 0) {
+            return true;
+        }
         return !bg_mask.empty() ? bg_mask[index] != 0
                                  : is_substrate(color_at(index), options);
     };
@@ -528,7 +538,7 @@ SeparationResult SeparationEngine::separate(
         if (!is_visible(i)) {
             continue;
         }
-        if (options.ignore_white && is_substrate_at(i)) {
+        if ((options.ignore_white || has_selection) && is_substrate_at(i)) {
             continue;
         }
         ++candidate_count;
@@ -552,7 +562,7 @@ SeparationResult SeparationEngine::separate(
         if (!is_visible(i)) {
             continue;
         }
-        if (options.ignore_white && is_substrate_at(i)) {
+        if ((options.ignore_white || has_selection) && is_substrate_at(i)) {
             continue;
         }
         if (eligible % stride == 0) {
@@ -683,8 +693,9 @@ SeparationResult SeparationEngine::separate(
         }
     }
 
-    // Ignore White: substrate pixels never become ink, whatever cluster won.
-    if (options.ignore_white) {
+    // Ignore White / selection: substrate (or unselected) pixels never
+    // become ink, whatever cluster won.
+    if (options.ignore_white || has_selection) {
         for (size_t i = 0; i < pixel_count; ++i) {
             if (labels[i] < 0) {
                 continue;

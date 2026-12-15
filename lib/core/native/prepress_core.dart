@@ -999,6 +999,47 @@ final class PrepressProject {
     }
   }
 
+  /// Adds the gradient-connected region around full-resolution pixel
+  /// ([x], [y]) to the user selection (keep-region). [edgeThreshold] is
+  /// the max adjacent Lab step crossed by the flood (default 9).
+  void selectionClick(double x, double y, {double edgeThreshold = 9}) {
+    _ensureAlive();
+    final status = _core._bindings.pp_project_selection_click(
+      _handle,
+      x,
+      y,
+      edgeThreshold,
+    );
+    if (status != PPStatus.PP_OK) {
+      throw _core._failure('pp_project_selection_click', status.value);
+    }
+  }
+
+  /// Replaces the user selection with the inclusive rectangle
+  /// ([x0], [y0])..([x1], [y1]) in full-resolution pixels (clamped).
+  void selectionRect(double x0, double y0, double x1, double y1) {
+    _ensureAlive();
+    final status = _core._bindings.pp_project_selection_rect(
+      _handle,
+      x0,
+      y0,
+      x1,
+      y1,
+    );
+    if (status != PPStatus.PP_OK) {
+      throw _core._failure('pp_project_selection_rect', status.value);
+    }
+  }
+
+  /// Removes the user selection; the next separation sees the full image.
+  void clearSelection() {
+    _ensureAlive();
+    final status = _core._bindings.pp_project_selection_clear(_handle);
+    if (status != PPStatus.PP_OK) {
+      throw _core._failure('pp_project_selection_clear', status.value);
+    }
+  }
+
   /// Number of plates produced by the last separation (0 before separating).
   int get plateCount {
     _ensureAlive();

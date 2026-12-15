@@ -610,6 +610,18 @@ class V2LocalizationsAr extends V2Localizations {
   String get bgRemoveLabel => 'عزل الخلفية';
 
   @override
+  String get selectionToggle => 'تحديد المنطقة';
+
+  @override
+  String get selectionClickTool => 'لمسة';
+
+  @override
+  String get selectionRectTool => 'مستطيل';
+
+  @override
+  String get clearSelection => 'مسح التحديد';
+
+  @override
   String get smartBgLabel => 'خلفية ذكية (قصّ الشخصية)';
 
   @override

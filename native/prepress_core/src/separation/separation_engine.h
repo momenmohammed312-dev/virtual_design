@@ -46,6 +46,13 @@ struct SeparationOptions {
     bool smart_bg_knockout = false;
     /** Adjacent-pixel Lab step above which a pixel pair is an edge wall. */
     double bg_edge_threshold = 12.0;
+
+    /**
+     * User selection keep-mask (1 = keep, 0 = outside selection), sized
+     * `width * height`; empty means no selection. Pixels outside the
+     * selection are substrate regardless of `ignore_white`.
+     */
+    std::vector<uint8_t> selection;
     /** Near-white test: L* >= white_lightness and chroma <= white_chroma. */
     double white_lightness = 93.0;
     double white_chroma = 6.0;

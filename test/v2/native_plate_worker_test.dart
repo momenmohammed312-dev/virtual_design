@@ -156,6 +156,31 @@ void main() {
       expect(await repo.maskHash(0), isNot(before));
     });
 
+    test('rect selection restricts plates and clear restores them', () async {
+      await repo
+          .separate(paletteFile.path)
+          .timeout(const Duration(seconds: 30));
+      final before = await repo.readPlates();
+      expect(before.length, greaterThan(1));
+
+      // Keep only the top-left 4x4 quadrant (one palette colour).
+      await repo.selectionRect(0, 0, 3, 3);
+      await repo.executeCommand(<String, Object?>{
+        'name': 'set_color_count',
+        'colors': 0,
+      });
+      final selected = await repo.readPlates();
+      expect(selected, hasLength(1));
+
+      await repo.clearSelection();
+      await repo.executeCommand(<String, Object?>{
+        'name': 'set_color_count',
+        'colors': 0,
+      });
+      final restored = await repo.readPlates();
+      expect(restored.length, before.length);
+    });
+
     test('cleans a plate mask and undoes by snapshot', () async {
       await repo
           .separate(paletteFile.path)

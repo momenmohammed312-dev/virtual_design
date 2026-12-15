@@ -617,6 +617,18 @@ class V2LocalizationsEn extends V2Localizations {
   String get bgRemoveLabel => 'Isolate background';
 
   @override
+  String get selectionToggle => 'Select region';
+
+  @override
+  String get selectionClickTool => 'Tap';
+
+  @override
+  String get selectionRectTool => 'Rectangle';
+
+  @override
+  String get clearSelection => 'Clear selection';
+
+  @override
   String get smartBgLabel => 'Smart background (subject cutout)';
 
   @override

@@ -44,6 +44,17 @@ abstract interface class PlateRepository {
   /// Undoes the most recent recorded command on the live session.
   Future<Map<String, Object?>> commandUndo();
 
+  /// Adds the gradient-connected region around ([x], [y]) (full-resolution
+  /// pixels) to the user selection keep-region of the live session.
+  Future<void> selectionClick(double x, double y);
+
+  /// Replaces the user selection with the inclusive rectangle
+  /// ([x0], [y0])..([x1], [y1]) in full-resolution pixels.
+  Future<void> selectionRect(double x0, double y0, double x1, double y1);
+
+  /// Removes the user selection from the live session.
+  Future<void> clearSelection();
+
   /// Applies one brush stroke to [plateId] (full-resolution mask pixels).
   Future<void> applyStroke(
     int plateId,

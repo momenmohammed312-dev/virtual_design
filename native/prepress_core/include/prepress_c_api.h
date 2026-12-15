@@ -285,6 +285,23 @@ PP_API PPStatus PP_CALL pp_project_plate_redo(PPProjectHandle project,
                                               uint32_t plate_id,
                                               uint32_t* out_performed);
 
+/**
+ * User selection (keep-region) for the next separation: pixels outside
+ * the selection become substrate. `pp_project_selection_click` adds the
+ * gradient-connected region around the seed pixel (full-resolution
+ * coordinates, additive); `pp_project_selection_rect` replaces the
+ * selection with the rectangle (inclusive bounds, clamped to the image);
+ * `pp_project_selection_clear` removes it. Selection is cleared on import
+ * and survives re-separations/commands until cleared.
+ */
+PP_API PPStatus PP_CALL pp_project_selection_click(PPProjectHandle project,
+                                                   float x, float y,
+                                                   float edge_threshold);
+PP_API PPStatus PP_CALL pp_project_selection_rect(PPProjectHandle project,
+                                                  float x0, float y0,
+                                                  float x1, float y1);
+PP_API PPStatus PP_CALL pp_project_selection_clear(PPProjectHandle project);
+
 /** Reports whether `plate_id` currently has undo/redo strokes available. */
 PP_API PPStatus PP_CALL pp_project_plate_history(PPProjectHandle project,
                                                  uint32_t plate_id,

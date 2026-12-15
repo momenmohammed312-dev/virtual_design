@@ -505,6 +505,39 @@ void test_smart_background_knockout() {
           "smart knockout keeps the enclosed subject inked");
 }
 
+void test_selection_keep_mask() {
+    // Left half red, right half blue. A keep-mask over the left half only
+    // must substrate the whole right half and drop the blue plate.
+    pp::ImageBuffer image = make_image(40, 40, Rgba{255, 0, 0, 255});
+    fill_rect(image, 20, 0, 40, 40, Rgba{0, 0, 255, 255});
+    const pp::LabImage lab = to_lab(image);
+
+    pp::SeparationOptions options;
+    options.max_colors = 4;
+    options.merge_delta_e = 0.0;
+    options.min_coverage_percent = 0.0;
+    options.selection.assign(40 * 40, 0);
+    for (uint32_t y = 0; y < 40; ++y) {
+        for (uint32_t x = 0; x < 20; ++x) {
+            options.selection[y * 40 + x] = 1;
+        }
+    }
+    const pp::SeparationResult selected =
+        pp::SeparationEngine::separate(lab, {}, options);
+    check(selected.plate_count() == 1,
+          "selection drops the unselected colour plate");
+    check(label_at(selected, 5, 20) >= 0,
+          "selected pixel keeps its ink label");
+    check(label_at(selected, 35, 20) == -1,
+          "unselected pixel becomes substrate");
+
+    options.selection.clear();
+    const pp::SeparationResult control =
+        pp::SeparationEngine::separate(lab, {}, options);
+    check(control.plate_count() == 2,
+          "without a selection both colours keep their plates");
+}
+
 void test_invalid_inputs() {
     bool threw = false;
     try {
@@ -565,6 +598,7 @@ int main() {
     test_min_coverage();
     test_region_voting_removes_specks();
     test_smart_background_knockout();
+    test_selection_keep_mask();
     test_fabric_knockout();
     test_classifier();
     test_invalid_inputs();

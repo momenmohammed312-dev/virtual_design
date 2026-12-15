@@ -125,6 +125,29 @@ void main() {
       expect(container.read(platesProvider).smartBg, isTrue);
     });
 
+    test('selection click re-separates and sticks across re-separation',
+        () async {
+      final notifier = container.read(platesProvider.notifier);
+      await notifier.separate('C:/designs/logo.png');
+
+      final ok = await notifier.applySelectionClick(10, 12);
+      expect(ok, isTrue);
+      expect(repository.selectionClickCalls, 1);
+      expect(repository.executeCommandCalls, 1);
+      expect(repository.lastExecuteCommand?['name'], 'set_color_count');
+      expect(container.read(platesProvider).selectionActive, isTrue);
+
+      // A plain re-separation replays the recorded click on the worker.
+      await notifier.separate('C:/designs/logo.png', force: true);
+      expect(repository.selectionClickCalls, 2);
+      expect(container.read(platesProvider).selectionActive, isTrue);
+
+      final cleared = await notifier.clearSelection();
+      expect(cleared, isTrue);
+      expect(repository.clearSelectionCalls, 1);
+      expect(container.read(platesProvider).selectionActive, isFalse);
+    });
+
     test('applyStroke forwards and refreshes history', () async {
       final notifier = container.read(platesProvider.notifier);
       await notifier.separate('C:/designs/logo.png');
@@ -460,6 +483,7 @@ class _FakePlateRepository implements PlateRepository {
   Future<Map<String, Object?>> executeCommand(
     Map<String, Object?> command,
   ) async {
+    executeCommandCalls++;
     lastExecuteCommand = command;
     return <String, Object?>{
       'name': command['name'],
@@ -477,6 +501,26 @@ class _FakePlateRepository implements PlateRepository {
       'colors': 0,
       'threshold': -1,
     };
+  }
+
+  int selectionClickCalls = 0;
+  int selectionRectCalls = 0;
+  int clearSelectionCalls = 0;
+  int executeCommandCalls = 0;
+
+  @override
+  Future<void> selectionClick(double x, double y) async {
+    selectionClickCalls++;
+  }
+
+  @override
+  Future<void> selectionRect(double x0, double y0, double x1, double y1) async {
+    selectionRectCalls++;
+  }
+
+  @override
+  Future<void> clearSelection() async {
+    clearSelectionCalls++;
   }
 
   int strokeCalls = 0;

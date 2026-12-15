@@ -269,6 +269,72 @@ class PrepressCoreBindings {
   late final _pp_project_plate_redo = _pp_project_plate_redoPtr.asFunction<
       int Function(PPProjectHandle, int, ffi.Pointer<ffi.Uint32>)>();
 
+  /// User selection (keep-region) for the next separation: pixels outside
+  /// the selection become substrate. `pp_project_selection_click` adds the
+  /// gradient-connected region around the seed pixel (full-resolution
+  /// coordinates, additive); `pp_project_selection_rect` replaces the
+  /// selection with the rectangle (inclusive bounds, clamped to the image);
+  /// `pp_project_selection_clear` removes it. Selection is cleared on import
+  /// and survives re-separations/commands until cleared.
+  PPStatus pp_project_selection_click(
+    PPProjectHandle project,
+    double x,
+    double y,
+    double edge_threshold,
+  ) {
+    return PPStatus.fromValue(_pp_project_selection_click(
+      project,
+      x,
+      y,
+      edge_threshold,
+    ));
+  }
+
+  late final _pp_project_selection_clickPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(PPProjectHandle, ffi.Float, ffi.Float,
+              ffi.Float)>>('pp_project_selection_click');
+  late final _pp_project_selection_click = _pp_project_selection_clickPtr
+      .asFunction<int Function(PPProjectHandle, double, double, double)>();
+
+  PPStatus pp_project_selection_rect(
+    PPProjectHandle project,
+    double x0,
+    double y0,
+    double x1,
+    double y1,
+  ) {
+    return PPStatus.fromValue(_pp_project_selection_rect(
+      project,
+      x0,
+      y0,
+      x1,
+      y1,
+    ));
+  }
+
+  late final _pp_project_selection_rectPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.UnsignedInt Function(PPProjectHandle, ffi.Float, ffi.Float,
+              ffi.Float, ffi.Float)>>('pp_project_selection_rect');
+  late final _pp_project_selection_rect =
+      _pp_project_selection_rectPtr.asFunction<
+          int Function(PPProjectHandle, double, double, double, double)>();
+
+  PPStatus pp_project_selection_clear(
+    PPProjectHandle project,
+  ) {
+    return PPStatus.fromValue(_pp_project_selection_clear(
+      project,
+    ));
+  }
+
+  late final _pp_project_selection_clearPtr =
+      _lookup<ffi.NativeFunction<ffi.UnsignedInt Function(PPProjectHandle)>>(
+          'pp_project_selection_clear');
+  late final _pp_project_selection_clear = _pp_project_selection_clearPtr
+      .asFunction<int Function(PPProjectHandle)>();
+
   /// Reports whether `plate_id` currently has undo/redo strokes available.
   PPStatus pp_project_plate_history(
     PPProjectHandle project,

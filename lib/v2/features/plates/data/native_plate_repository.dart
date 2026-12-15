@@ -344,6 +344,32 @@ final class NativePlateRepository
   }
 
   @override
+  Future<void> selectionClick(double x, double y) async {
+    final worker = await _ensureWorker();
+    await worker.request('selectionClick', <String, Object?>{
+      'x': x,
+      'y': y,
+    });
+  }
+
+  @override
+  Future<void> selectionRect(double x0, double y0, double x1, double y1) async {
+    final worker = await _ensureWorker();
+    await worker.request('selectionRect', <String, Object?>{
+      'x0': x0,
+      'y0': y0,
+      'x1': x1,
+      'y1': y1,
+    });
+  }
+
+  @override
+  Future<void> clearSelection() async {
+    final worker = await _ensureWorker();
+    await worker.request('clearSelection', <String, Object?>{});
+  }
+
+  @override
   Future<void> applyStroke(
     int plateId,
     List<double> xyPoints,
@@ -827,6 +853,33 @@ final class _WorkerSession {
     return project.plateRedo(plateId);
   }
 
+  bool selectionClick(double x, double y) {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    project.selectionClick(x, y);
+    return true;
+  }
+
+  bool selectionRect(double x0, double y0, double x1, double y1) {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    project.selectionRect(x0, y0, x1, y1);
+    return true;
+  }
+
+  bool clearSelection() {
+    final project = _project;
+    if (project == null) {
+      throw const PlateFailure('No artwork has been imported.');
+    }
+    project.clearSelection();
+    return true;
+  }
+
   Map<String, Object?> plateHistory(int plateId) {
     final project = _project;
     if (project == null) {
@@ -951,6 +1004,17 @@ Future<void> _plateWorkerMain(SendPort ready) async {
           'plateUndo' => session.plateUndo(message['plateId']! as int),
           'plateRedo' => session.plateRedo(message['plateId']! as int),
           'plateHistory' => session.plateHistory(message['plateId']! as int),
+          'selectionClick' => session.selectionClick(
+              (message['x']! as num).toDouble(),
+              (message['y']! as num).toDouble(),
+            ),
+          'selectionRect' => session.selectionRect(
+              (message['x0']! as num).toDouble(),
+              (message['y0']! as num).toDouble(),
+              (message['x1']! as num).toDouble(),
+              (message['y1']! as num).toDouble(),
+            ),
+          'clearSelection' => session.clearSelection(),
           _ => throw PlateFailure('Unknown plate command "$command".'),
         };
         ready.send(<String, Object?>{

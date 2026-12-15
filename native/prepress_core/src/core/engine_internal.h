@@ -105,6 +105,9 @@ struct PPProject_T {
     double sep_bg_tolerance = 0.0;
     bool sep_smart_bg = false;
     double sep_bg_edge = 12.0;
+
+    /** User selection keep-mask (1 = keep); empty = no selection. */
+    std::vector<uint8_t> selection_mask;
 };
 
 /**

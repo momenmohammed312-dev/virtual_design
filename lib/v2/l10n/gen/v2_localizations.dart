@@ -1215,6 +1215,30 @@ abstract class V2Localizations {
   /// **'عزل الخلفية'**
   String get bgRemoveLabel;
 
+  /// No description provided for @selectionToggle.
+  ///
+  /// In ar, this message translates to:
+  /// **'تحديد المنطقة'**
+  String get selectionToggle;
+
+  /// No description provided for @selectionClickTool.
+  ///
+  /// In ar, this message translates to:
+  /// **'لمسة'**
+  String get selectionClickTool;
+
+  /// No description provided for @selectionRectTool.
+  ///
+  /// In ar, this message translates to:
+  /// **'مستطيل'**
+  String get selectionRectTool;
+
+  /// No description provided for @clearSelection.
+  ///
+  /// In ar, this message translates to:
+  /// **'مسح التحديد'**
+  String get clearSelection;
+
   /// No description provided for @smartBgLabel.
   ///
   /// In ar, this message translates to:
