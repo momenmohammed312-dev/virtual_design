@@ -1,0 +1,8 @@
+{
+  "vd-deleg": {
+    "command": "python",
+    "args": [
+      "G:\\Designs\\design app\\virtual_design\\tool\\vd_deleg_mcp\\server.py"
+    ]
+  }
+}
