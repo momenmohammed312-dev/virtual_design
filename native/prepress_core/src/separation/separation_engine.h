@@ -52,6 +52,16 @@ struct SeparationOptions {
     bool knockout_fabric = false;
     LabColor fabric_color{};
     double knockout_delta_e = 6.0;
+
+    /**
+     * Island absorption after assignment (anti-leak): a small same-label
+     * island (< `region_min_cell_px`) surrounded by a dominant neighbouring
+     * label (>= `region_vote_share` of its ring) is absorbed into it.
+     * Large regions and split boundaries are untouched.
+     */
+    bool region_voting = true;
+    double region_vote_share = 0.75;
+    uint32_t region_min_cell_px = 50;
 };
 
 /**

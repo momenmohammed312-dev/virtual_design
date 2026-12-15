@@ -442,6 +442,31 @@ void test_classifier() {
           "classifier confidence is in [0, 1]");
 }
 
+void test_region_voting_removes_specks() {
+    // One red region with a 2x2 blue speck inside: the containing cell
+    // votes red, so the speck's own plate disappears after compaction.
+    pp::ImageBuffer image = make_image(40, 40, Rgba{255, 0, 0, 255});
+    fill_rect(image, 18, 18, 20, 20, Rgba{0, 0, 255, 255});
+    const pp::LabImage lab = to_lab(image);
+
+    pp::SeparationOptions options;
+    options.max_colors = 4;
+    options.merge_delta_e = 0.0;
+    options.min_coverage_percent = 0.0;
+    const pp::SeparationResult voted =
+        pp::SeparationEngine::separate(lab, {}, options);
+    check(voted.plate_count() == 1,
+          "region voting removes the isolated blue speck");
+    check(label_at(voted, 19, 19) == 0,
+          "speck pixel joins the majority plate");
+
+    options.region_voting = false;
+    const pp::SeparationResult control =
+        pp::SeparationEngine::separate(lab, {}, options);
+    check(control.plate_count() == 2,
+          "without voting the speck keeps its own plate");
+}
+
 void test_invalid_inputs() {
     bool threw = false;
     try {
@@ -500,6 +525,7 @@ int main() {
     test_alpha_exclusion();
     test_merge_delta_e();
     test_min_coverage();
+    test_region_voting_removes_specks();
     test_fabric_knockout();
     test_classifier();
     test_invalid_inputs();

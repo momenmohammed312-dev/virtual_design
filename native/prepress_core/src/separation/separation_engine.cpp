@@ -440,6 +440,103 @@ SeparationResult SeparationEngine::separate(
         }
     }
 
+    // Region-aware voting: a small same-label island enclosed by a dominant
+    // neighbouring label is absorbed into it, so stray pixels of a foreign
+    // colour inside a region cannot leak through. Large regions and mixed
+    // boundaries (ring share below the threshold) are untouched.
+    if (options.region_voting && !sorted_centers.empty() &&
+        lab.width > 0 && lab.height > 0) {
+        std::vector<uint8_t> visited(pixel_count, 0);
+        std::vector<int32_t> stack;
+        std::vector<int32_t> component;
+        std::vector<uint64_t> ring_counts(sorted_centers.size(), 0);
+        for (size_t start = 0; start < pixel_count; ++start) {
+            if (visited[start] != 0 || labels[start] < 0) {
+                continue;
+            }
+            const int16_t island_label = labels[start];
+            component.clear();
+            stack.clear();
+            stack.push_back(static_cast<int32_t>(start));
+            visited[start] = 1;
+            while (!stack.empty()) {
+                const int32_t index = stack.back();
+                stack.pop_back();
+                component.push_back(index);
+                const uint32_t x =
+                    static_cast<uint32_t>(index) % lab.width;
+                const uint32_t y =
+                    static_cast<uint32_t>(index) / lab.width;
+                const int32_t neighbors[4] = {
+                    y > 0 ? index - static_cast<int32_t>(lab.width) : -1,
+                    y + 1 < lab.height
+                        ? index + static_cast<int32_t>(lab.width)
+                        : -1,
+                    x > 0 ? index - 1 : -1,
+                    x + 1 < lab.width ? index + 1 : -1,
+                };
+                for (const int32_t neighbor : neighbors) {
+                    if (neighbor >= 0 &&
+                        !visited[static_cast<size_t>(neighbor)] &&
+                        labels[static_cast<size_t>(neighbor)] ==
+                            island_label) {
+                        visited[static_cast<size_t>(neighbor)] = 1;
+                        stack.push_back(neighbor);
+                    }
+                }
+            }
+            if (component.size() >= options.region_min_cell_px) {
+                continue;
+            }
+            std::fill(ring_counts.begin(), ring_counts.end(), 0);
+            uint64_t ring_total = 0;
+            for (const int32_t index : component) {
+                const uint32_t x =
+                    static_cast<uint32_t>(index) % lab.width;
+                const uint32_t y =
+                    static_cast<uint32_t>(index) / lab.width;
+                const int32_t neighbors[4] = {
+                    y > 0 ? index - static_cast<int32_t>(lab.width) : -1,
+                    y + 1 < lab.height
+                        ? index + static_cast<int32_t>(lab.width)
+                        : -1,
+                    x > 0 ? index - 1 : -1,
+                    x + 1 < lab.width ? index + 1 : -1,
+                };
+                for (const int32_t neighbor : neighbors) {
+                    if (neighbor >= 0) {
+                        const int16_t other =
+                            labels[static_cast<size_t>(neighbor)];
+                        if (other >= 0 && other != island_label) {
+                            ring_counts[static_cast<size_t>(other)] += 1;
+                            ++ring_total;
+                        }
+                    }
+                }
+            }
+            if (ring_total == 0) {
+                continue;
+            }
+            size_t winner = 0;
+            for (size_t l = 1; l < ring_counts.size(); ++l) {
+                if (ring_counts[l] > ring_counts[winner]) {
+                    winner = l;
+                }
+            }
+            const double share = static_cast<double>(ring_counts[winner]) /
+                                 static_cast<double>(ring_total);
+            if (share < options.region_vote_share) {
+                continue;
+            }
+            for (const int32_t index : component) {
+                sorted_counts[static_cast<size_t>(island_label)] -= 1;
+                sorted_counts[winner] += 1;
+                labels[static_cast<size_t>(index)] =
+                    static_cast<int16_t>(winner);
+            }
+        }
+    }
+
     compact_clusters(sorted_centers, sorted_counts, labels);
 
     result.labels = std::move(labels);

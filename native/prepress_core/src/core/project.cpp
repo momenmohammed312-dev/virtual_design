@@ -1057,9 +1057,40 @@ PPStatus run_separation(PPProject_T& project, const SeparateParams& params,
     const uint64_t total_pixels =
         static_cast<uint64_t>(image.width) * image.height;
 
+    // Edge-preserving bilateral prefilter (d=5, sigmaColor=25, sigmaSpace=5,
+    // the reference-prototype recipe) before Lab conversion: removes
+    // upscale/JPEG noise without blurring colour boundaries. Alpha is
+    // preserved byte-for-byte; any OpenCV failure falls back to the source.
+    pp::ImageBuffer prepared = image;
+    if (prepared.format == pp::ImageFormat::rgba8 && prepared.width > 0 &&
+        prepared.height > 0 && !prepared.pixels.empty()) {
+        try {
+            std::vector<uint8_t> saved_alpha;
+            saved_alpha.reserve(static_cast<size_t>(total_pixels));
+            for (size_t i = 3; i < prepared.pixels.size(); i += 4U) {
+                saved_alpha.push_back(prepared.pixels[i]);
+            }
+            cv::Mat rgba(static_cast<int>(prepared.height),
+                         static_cast<int>(prepared.width), CV_8UC4,
+                         prepared.pixels.data());
+            cv::Mat bgr;
+            cv::cvtColor(rgba, bgr, cv::COLOR_RGBA2BGR);
+            cv::bilateralFilter(bgr, bgr, 5, 25, 5);
+            cv::cvtColor(bgr, rgba, cv::COLOR_BGR2RGBA);
+            size_t alpha_index = 0;
+            for (size_t i = 3;
+                 i < prepared.pixels.size() && alpha_index < saved_alpha.size();
+                 i += 4U) {
+                prepared.pixels[i] = saved_alpha[alpha_index++];
+            }
+        } catch (const cv::Exception&) {
+            prepared = image;
+        }
+    }
+
     report_progress(cb, job, 0.05F, kStageSeparateLab, user_data);
     const pp::LabImage lab =
-        pp::ColorManager::rgba_to_lab(image, pp::IccProfile::srgb());
+        pp::ColorManager::rgba_to_lab(prepared, pp::IccProfile::srgb());
     job.progress.store(0.35F, std::memory_order_relaxed);
     if (job.cancelled.load(std::memory_order_relaxed)) {
         return PP_ERR_CANCELLED;
