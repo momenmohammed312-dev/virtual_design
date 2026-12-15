@@ -14,7 +14,7 @@
 | **Issue المرتبط** | `VD/issues/FEAT-003-target-height-and-dpi-warning.md` |
 | **المرحلة** | M1 |
 | **الأولوية** | P1 |
-| **الحالة** | draft |
+| **الحالة** | implementing |
 | **تاريخ الإنشاء** | 2026-12-15 |
 | **الفرع** | `feat/target-height-dpi-warning` (ينشئه المنفّذ من `main` بعد اعتماد العقد) |
 
@@ -25,7 +25,7 @@
 | الدور | الموديل/الوكيل | الإصدار | ملاحظات |
 |---|---|---|---|
 | Architect | Antigravity | Gemini 4 Neon High | كتب التذكرة والعقد فقط — لم يلمس أي كود |
-| Implementer | `<يسجّل المنفّذ اسمه وإصداره عند بدء القسم 4>` | `—` | ينفّذ على `feat/target-height-dpi-warning` فقط |
+| Implementer | OpenCode (Muse) | Muse Ember 1.1 Free | ينفّذ على `feat/target-height-dpi-warning` فقط |
 | Reviewer | Antigravity | Gemini 4 Neon High | يراجع الـ Diff ويشغّل البوابات مستقلاً |
 | Owner | Momen | `—` | يعتمد العقد ويدمج إلى `main` |
 
@@ -163,8 +163,8 @@
   - ادعاء نجاح أي أمر دون لصق مخرجه الفعلي في القسم 4.3.
 
 ### 3.4 اعتماد العقد
-- [ ] Owner اعتمد العقد — التاريخ:
-- [ ] ملاحظات/تعديلات:
+- [x] Owner اعتمد العقد — التاريخ: 2026-12-15 (أمر صريح في الشات: «ماشى يلا ابدء»؛ سُجّل عبر MCP `deleg_set_status` بدور owner ثم implementer)
+- [x] ملاحظات/تعديلات: لا تعديلات على العقد — ملاحظتان تنفيذيتان سُجّلتا في الشات (دمج فرع الوثائق قبل التنفيذ؛ حساب الدقة من الأبعاد قبل القصّ)
 
 ---
 
@@ -225,3 +225,12 @@
 - **خطة التراجع:** حذف أو تجاهل فرع `feat/target-height-dpi-warning` قبل الدمج إلى `main`.
 - **هل يحتاج تحديث `PROGRESS.md` / `CHANGELOG.md`؟** ☑ نعم (عند إغلاق التنفيذ والمراجعة)
 - **درس مستفاد (سطر):**
+
+<!-- deleg_log: 2026-12-15T17:35:55.807253+00:00 owner draft->approved -->
+
+<!-- deleg_log: 2026-12-15T17:35:55.811166+00:00 implementer approved->implementing -->
+
+---
+### سجل implementer — 2026-12-15T17:35:55Z
+
+اعتماد المالك وبدء التنفيذ (أمر المالك في الشات: ماشى يلا ابدء). فرع التنفيذ: feat/target-height-dpi-warning.
