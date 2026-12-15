@@ -14,7 +14,7 @@
 | **Issue المرتبط** | `VD/issues/FEAT-003-target-height-and-dpi-warning.md` |
 | **المرحلة** | M1 |
 | **الأولوية** | P1 |
-| **الحالة** | review-approved |
+| **الحالة** | merged |
 | **تاريخ الإنشاء** | 2026-12-15 |
 | **الفرع** | `feat/target-height-dpi-warning` (ينشئه المنفّذ من `main` بعد اعتماد العقد) |
 
@@ -285,3 +285,10 @@ qa_film.py --expect-height-mm 270 (300 DPI):
 1. lib/v2/l10n/app_ar.arb:282-283 وapp_en.arb:301-302: مفتاح exportUseTargetSize ما زال يذكر «لعرض الرسم / Exact artwork width» حتى عند اختيار الطول.
 2. القسم 4.4 بقي فارغاً (يُفضل كتابة «لا يوجد انحراف» صراحةً).
 3. في الفحص المستقل على PDF 300 DPI عبر qa_film.py، تقريب الحافتين عند إعادة التصيير قد يسجل 0.087 mm مقابل 0.085 mm رغم دقة المعادلة الرياضية في project.cpp.
+
+<!-- deleg_log: 2026-12-15T18:25:09.716151+00:00 owner review-approved->merged -->
+
+---
+### سجل implementer — 2026-12-15T18:25:09Z
+
+تم الدمج في main (0a00890) بعد إصلاح ملاحظة المراجِع #1 (تعميم نص exportUseTargetSize عربي/إنجليزي) وملء 4.4 والدرس المستفاد. FEAT-003 تُغلق الآن عبر vd-ticket-sync.

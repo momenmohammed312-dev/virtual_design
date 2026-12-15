@@ -1,6 +1,6 @@
 # FEAT-003 — المقاس المستهدف بالطول + تحذير الدقة الفعالة (DPI) قبل التصدير
 
-> **الحالة:** triaged — التذكرة والعقد جاهزان في `VD/delegation/DELEG-FEAT-001-target-height-and-dpi-warning.md` بانتظار اعتماد المالك قبل بدء التنفيذ على فرع `feat/target-height-dpi-warning`.
+> **الحالة:** done — نُفذت ومُراجعت ومُدمجة في `main` (`0a00890`). العقد: `VD/delegation/DELEG-FEAT-001-target-height-and-dpi-warning.md` (merged).
 > المرجع: `VD/PLAN-M1-screen-printing.md` + `planning/AGENT_HANDOFF_VirtualDesign_v2.1.md` (C5) + `PROGRESS.md`.
 
 ---
@@ -13,7 +13,7 @@
 | **العنوان** | المقاس المستهدف بالطول + تحذير الدقة الفعالة (DPI) قبل التصدير |
 | **النوع** | ميزة جديدة |
 | **الأولوية** | P1 |
-| **الحالة** | triaged |
+| **الحالة** | done |
 | **الطلب** | المالك |
 | **التاريخ** | 2026-12-15 |
 | **الفرع** | `feat/target-height-dpi-warning` |
