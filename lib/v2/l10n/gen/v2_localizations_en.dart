@@ -675,11 +675,11 @@ class V2LocalizationsEn extends V2Localizations {
   String get exportTargetInvalid => 'Enter a value between 1 and 2000 mm.';
 
   @override
-  String get exportUseTargetSize => 'Exact artwork width';
+  String get exportUseTargetSize => 'Exact target size';
 
   @override
   String get exportUseTargetSizeHint =>
-      'The artwork is scaled uniformly to hit this width exactly.';
+      'The artwork is scaled uniformly to hit the target width or height exactly.';
 
   @override
   String get brushToggle => 'Brush';

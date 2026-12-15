@@ -105,7 +105,7 @@ void main() {
 
       final targetSwitch = find.descendant(
         of: find.ancestor(
-          of: find.text('مقاس محدد لعرض الرسم'),
+          of: find.text('مقاس مستهدف محدد للرسم'),
           matching: find.byType(SwitchListTile),
         ),
         matching: find.byType(Switch),

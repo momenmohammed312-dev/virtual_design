@@ -666,11 +666,11 @@ class V2LocalizationsAr extends V2Localizations {
   String get exportTargetInvalid => 'أدخل قيمة بين 1 و2000 مم.';
 
   @override
-  String get exportUseTargetSize => 'مقاس محدد لعرض الرسم';
+  String get exportUseTargetSize => 'مقاس مستهدف محدد للرسم';
 
   @override
   String get exportUseTargetSizeHint =>
-      'الرسم يُكبَّر أو يُصغَّر موحّداً ليصيب هذا العرض بالضبط.';
+      'الرسم يُكبَّر أو يُصغَّر موحّداً ليصيب المقاس المستهدف (عرضاً أو طولاً) بالضبط.';
 
   @override
   String get brushToggle => 'الفرشاة';

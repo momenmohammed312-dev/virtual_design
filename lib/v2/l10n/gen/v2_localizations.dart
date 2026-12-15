@@ -1326,13 +1326,13 @@ abstract class V2Localizations {
   /// No description provided for @exportUseTargetSize.
   ///
   /// In ar, this message translates to:
-  /// **'مقاس محدد لعرض الرسم'**
+  /// **'مقاس مستهدف محدد للرسم'**
   String get exportUseTargetSize;
 
   /// No description provided for @exportUseTargetSizeHint.
   ///
   /// In ar, this message translates to:
-  /// **'الرسم يُكبَّر أو يُصغَّر موحّداً ليصيب هذا العرض بالضبط.'**
+  /// **'الرسم يُكبَّر أو يُصغَّر موحّداً ليصيب المقاس المستهدف (عرضاً أو طولاً) بالضبط.'**
   String get exportUseTargetSizeHint;
 
   /// No description provided for @brushToggle.
