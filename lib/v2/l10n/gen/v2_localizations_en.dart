@@ -614,5 +614,15 @@ class V2LocalizationsEn extends V2Localizations {
   String get cleanupDone => 'Cleanup applied';
 
   @override
+  String get bgRemoveLabel => 'Isolate background';
+
+  @override
+  String get bgRemoveHint =>
+      'The border-connected background is removed; only the artwork stays.';
+
+  @override
+  String get bgToleranceLabel => 'Background tolerance';
+
+  @override
   String get dismiss => 'Dismiss';
 }

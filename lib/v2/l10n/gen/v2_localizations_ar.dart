@@ -607,5 +607,14 @@ class V2LocalizationsAr extends V2Localizations {
   String get cleanupDone => 'تم التنضيف';
 
   @override
+  String get bgRemoveLabel => 'عزل الخلفية';
+
+  @override
+  String get bgRemoveHint => 'الخلفية المتصلة بالحواف تُحذف وتُترك الرسمة فقط.';
+
+  @override
+  String get bgToleranceLabel => 'سماحية الخلفية';
+
+  @override
   String get dismiss => 'إغلاق';
 }

@@ -1209,6 +1209,24 @@ abstract class V2Localizations {
   /// **'تم التنضيف'**
   String get cleanupDone;
 
+  /// No description provided for @bgRemoveLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'عزل الخلفية'**
+  String get bgRemoveLabel;
+
+  /// No description provided for @bgRemoveHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'الخلفية المتصلة بالحواف تُحذف وتُترك الرسمة فقط.'**
+  String get bgRemoveHint;
+
+  /// No description provided for @bgToleranceLabel.
+  ///
+  /// In ar, this message translates to:
+  /// **'سماحية الخلفية'**
+  String get bgToleranceLabel;
+
   /// No description provided for @dismiss.
   ///
   /// In ar, this message translates to:

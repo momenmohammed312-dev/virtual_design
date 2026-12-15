@@ -190,5 +190,8 @@
   "cleanupSizeMm": "Size in millimetres",
   "cleanupApply": "Apply to plate",
   "cleanupDone": "Cleanup applied",
+  "bgRemoveLabel": "Isolate background",
+  "bgRemoveHint": "The border-connected background is removed; only the artwork stays.",
+  "bgToleranceLabel": "Background tolerance",
   "dismiss": "Dismiss"
 }

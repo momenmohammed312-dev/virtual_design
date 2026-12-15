@@ -232,6 +232,7 @@ class _FakePlateRepository implements PlateRepository {
     int? colors,
     int? threshold,
     bool? invert,
+    double? bgTolerance,
   }) {
     separateCalls++;
     onProgress?.call(

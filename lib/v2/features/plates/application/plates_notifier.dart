@@ -18,6 +18,7 @@ final class PlatesState {
     this.colors,
     this.threshold,
     this.invert,
+    this.bgTolerance,
     this.selectedPlateId,
     this.proxy,
     this.busy = false,
@@ -44,6 +45,9 @@ final class PlatesState {
 
   /// True when the dark background counts as substrate (light-on-dark art).
   final bool? invert;
+
+  /// Corner-seeded background isolation tolerance (Lab distance); null off.
+  final double? bgTolerance;
 
   /// 0-based plate id currently shown in the film preview.
   final int? selectedPlateId;
@@ -102,6 +106,7 @@ final class PlatesState {
     Object? colors = _unset,
     Object? threshold = _unset,
     Object? invert = _unset,
+    Object? bgTolerance = _unset,
     Object? selectedPlateId = _unset,
     Object? proxy = _unset,
     bool? busy,
@@ -122,6 +127,9 @@ final class PlatesState {
           ? this.threshold
           : threshold as int?,
       invert: identical(invert, _unset) ? this.invert : invert as bool?,
+      bgTolerance: identical(bgTolerance, _unset)
+          ? this.bgTolerance
+          : bgTolerance as double?,
       selectedPlateId: identical(selectedPlateId, _unset)
           ? this.selectedPlateId
           : selectedPlateId as int?,
@@ -168,6 +176,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
     int? colors,
     int? threshold,
     bool? invert,
+    double? bgTolerance,
   }) async {
     if (_disposed || state.busy) {
       return;
@@ -178,12 +187,14 @@ class PlatesNotifier extends Notifier<PlatesState> {
     final effectiveThreshold =
         effectiveColors == 1 ? (threshold ?? state.threshold) : null;
     final effectiveInvert = invert ?? state.invert;
+    final effectiveBg = bgTolerance ?? state.bgTolerance;
     if (!force &&
         state.sourcePath == sourcePath &&
         state.plates.isNotEmpty &&
         effectiveColors == state.colors &&
         effectiveThreshold == state.threshold &&
-        effectiveInvert == state.invert) {
+        effectiveInvert == state.invert &&
+        effectiveBg == state.bgTolerance) {
       return;
     }
 
@@ -193,6 +204,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
       colors: effectiveColors,
       threshold: effectiveThreshold,
       invert: effectiveInvert,
+      bgTolerance: effectiveBg,
       busy: true,
       progress: 0.0,
     );
@@ -203,6 +215,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
         colors: effectiveColors,
         threshold: effectiveThreshold,
         invert: effectiveInvert,
+        bgTolerance: effectiveBg,
         onProgress: (progress) {
           if (_disposed ||
               request != _separationRequest ||
@@ -220,7 +233,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
         return;
       }
       if (plates.isEmpty) {
-        state = PlatesState(sourcePath: sourcePath, colors: effectiveColors, threshold: effectiveThreshold, invert: effectiveInvert);
+        state = PlatesState(sourcePath: sourcePath, colors: effectiveColors, threshold: effectiveThreshold, invert: effectiveInvert, bgTolerance: effectiveBg);
         return;
       }
       final proxy = await repository.readProxy(plates.first.id);
@@ -232,6 +245,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
         colors: effectiveColors,
         threshold: effectiveThreshold,
         invert: effectiveInvert,
+        bgTolerance: effectiveBg,
         plates: plates,
         selectedPlateId: plates.first.id,
         proxy: proxy,
@@ -240,7 +254,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
       if (_disposed) {
         return;
       }
-      state = PlatesState(sourcePath: sourcePath, colors: effectiveColors, threshold: effectiveThreshold, invert: effectiveInvert);
+      state = PlatesState(sourcePath: sourcePath, colors: effectiveColors, threshold: effectiveThreshold, invert: effectiveInvert, bgTolerance: effectiveBg);
     } on PlateFailure catch (failure) {
       if (_disposed) {
         return;
@@ -250,6 +264,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
         colors: effectiveColors,
         threshold: effectiveThreshold,
         invert: effectiveInvert,
+        bgTolerance: effectiveBg,
         error: failure.details,
         errorCode: failure.code,
       );
@@ -262,6 +277,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
         colors: effectiveColors,
         threshold: effectiveThreshold,
         invert: effectiveInvert,
+        bgTolerance: effectiveBg,
         error: error.toString(),
       );
     }
@@ -271,7 +287,12 @@ class PlatesNotifier extends Notifier<PlatesState> {
   ///
   /// [colors] null means the engine default; [threshold] is the
   /// single-ink L* cutoff used when `colors` == 1.
-  Future<void> setColorCount(int? colors, {int? threshold, bool? invert}) {
+  Future<void> setColorCount(
+    int? colors, {
+    int? threshold,
+    bool? invert,
+    double? bgTolerance,
+  }) {
     final sourcePath = state.sourcePath;
     if (_disposed || sourcePath == null) {
       return Future<void>.value();
@@ -282,6 +303,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
       colors: colors,
       threshold: threshold,
       invert: invert,
+      bgTolerance: bgTolerance,
     );
   }
 
@@ -348,6 +370,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
     }
     final repository = ref.read(plateRepositoryProvider);
     final invert = state.invert ?? false;
+    final bgTolerance = state.bgTolerance;
     try {
       state = state.copyWith(busy: true, error: null, errorCode: null);
       switch (command) {
@@ -356,6 +379,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
             'name': 'set_color_count',
             'colors': colors ?? 0,
             if (invert) 'invert': true,
+            if (bgTolerance != null) 'bg_tolerance': bgTolerance,
           });
           await _refreshAfterCommand(colors: colors, invert: invert);
         case SetThreshold(:final threshold):
@@ -363,6 +387,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
             'name': 'set_threshold',
             'threshold': threshold,
             if (invert) 'invert': true,
+            if (bgTolerance != null) 'bg_tolerance': bgTolerance,
           });
           await _refreshAfterCommand(
             colors: 1,
@@ -380,6 +405,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
           final undone = await repository.commandUndo();
           final restoredColors = (undone['colors'] as num?)?.toInt();
           final restoredThreshold = (undone['threshold'] as num?)?.toInt();
+          final restoredBg = (undone['bg_tolerance'] as num?)?.toDouble();
           await _refreshAfterCommand(
             colors: (restoredColors == null || restoredColors == 0)
                 ? null
@@ -389,6 +415,9 @@ class PlatesNotifier extends Notifier<PlatesState> {
                     ? null
                     : restoredThreshold,
             invert: undone['invert'] as bool?,
+            bgTolerance: restoredBg == null
+                ? state.bgTolerance
+                : (restoredBg == 0 ? null : restoredBg),
             reselectFirst: undone['name'] != 'set_plate_enabled',
           );
       }
@@ -420,6 +449,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
     int? colors,
     int? threshold,
     bool? invert,
+    Object? bgTolerance = _unset,
     bool reselectFirst = false,
   }) async {
     final repository = ref.read(plateRepositoryProvider);
@@ -442,6 +472,9 @@ class PlatesNotifier extends Notifier<PlatesState> {
       colors: colors ?? state.colors,
       threshold: threshold ?? state.threshold,
       invert: invert ?? state.invert,
+      bgTolerance: identical(bgTolerance, _unset)
+          ? state.bgTolerance
+          : bgTolerance as double?,
       plates: updated,
       selectedPlateId: selectedId,
       proxy: proxy,
@@ -612,6 +645,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
         colors: state.colors,
         threshold: state.threshold,
         invert: state.invert,
+        bgTolerance: state.bgTolerance,
         plates: plates,
         selectedPlateId: selectedId,
         proxy: proxy,
@@ -667,6 +701,7 @@ class PlatesNotifier extends Notifier<PlatesState> {
         colors: state.colors,
         threshold: state.threshold,
         invert: state.invert,
+        bgTolerance: state.bgTolerance,
         plates: plates,
         selectedPlateId: selectedId,
         proxy: proxy,

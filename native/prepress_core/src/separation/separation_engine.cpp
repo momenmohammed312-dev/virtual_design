@@ -184,13 +184,95 @@ SeparationResult SeparationEngine::separate(
     result.height = lab.height;
     result.labels.assign(pixel_count, -1);
 
+    // Corner-seeded background isolation (border flood within tolerance of
+    // the visible corner colour); enclosed same-colour regions survive.
+    std::vector<uint8_t> bg_mask;
+    if (options.bg_tolerance > 0.0 && lab.width > 0 && lab.height > 0) {
+        double sum_l = 0.0;
+        double sum_a = 0.0;
+        double sum_b = 0.0;
+        uint32_t corner_count = 0;
+        const size_t corner_indexes[4] = {
+            0,
+            static_cast<size_t>(lab.width - 1),
+            static_cast<size_t>(lab.height - 1) * lab.width,
+            pixel_count - 1,
+        };
+        for (const size_t corner : corner_indexes) {
+            if (is_visible(corner)) {
+                const LabColor color = color_at(corner);
+                sum_l += color.l;
+                sum_a += color.a;
+                sum_b += color.b;
+                ++corner_count;
+            }
+        }
+        if (corner_count > 0) {
+            const LabColor average{
+                static_cast<float>(sum_l / corner_count),
+                static_cast<float>(sum_a / corner_count),
+                static_cast<float>(sum_b / corner_count),
+            };
+            const auto within_tolerance = [&](size_t index) {
+                const LabColor color = color_at(index);
+                const double dl = color.l - average.l;
+                const double da = color.a - average.a;
+                const double db = color.b - average.b;
+                return std::sqrt(dl * dl + da * da + db * db) <=
+                       options.bg_tolerance;
+            };
+            bg_mask.assign(pixel_count, 0);
+            std::vector<size_t> stack;
+            const auto try_seed = [&](size_t index) {
+                if (!bg_mask[index] && is_visible(index) &&
+                    within_tolerance(index)) {
+                    bg_mask[index] = 1;
+                    stack.push_back(index);
+                }
+            };
+            for (uint32_t x = 0; x < lab.width; ++x) {
+                try_seed(x);
+                try_seed(static_cast<size_t>(lab.height - 1) * lab.width + x);
+            }
+            for (uint32_t y = 0; y < lab.height; ++y) {
+                try_seed(static_cast<size_t>(y) * lab.width);
+                try_seed(static_cast<size_t>(y) * lab.width + (lab.width - 1));
+            }
+            while (!stack.empty()) {
+                const size_t index = stack.back();
+                stack.pop_back();
+                const uint32_t x =
+                    static_cast<uint32_t>(index % lab.width);
+                const uint32_t y =
+                    static_cast<uint32_t>(index / lab.width);
+                const size_t neighbors[4] = {
+                    y > 0 ? index - lab.width : pixel_count,
+                    y + 1 < lab.height ? index + lab.width : pixel_count,
+                    x > 0 ? index - 1 : pixel_count,
+                    x + 1 < lab.width ? index + 1 : pixel_count,
+                };
+                for (const size_t neighbor : neighbors) {
+                    if (neighbor < pixel_count && !bg_mask[neighbor] &&
+                        is_visible(neighbor) && within_tolerance(neighbor)) {
+                        bg_mask[neighbor] = 1;
+                        stack.push_back(neighbor);
+                    }
+                }
+            }
+        }
+    }
+    const auto is_substrate_at = [&](size_t index) {
+        return !bg_mask.empty() ? bg_mask[index] != 0
+                                 : is_substrate(color_at(index), options);
+    };
+
     // Pass 1: count pixels that are allowed to vote for the palette.
     uint64_t candidate_count = 0;
     for (size_t i = 0; i < pixel_count; ++i) {
         if (!is_visible(i)) {
             continue;
         }
-        if (options.ignore_white && is_substrate(color_at(i), options)) {
+        if (options.ignore_white && is_substrate_at(i)) {
             continue;
         }
         ++candidate_count;
@@ -214,7 +296,7 @@ SeparationResult SeparationEngine::separate(
         if (!is_visible(i)) {
             continue;
         }
-        if (options.ignore_white && is_substrate(color_at(i), options)) {
+        if (options.ignore_white && is_substrate_at(i)) {
             continue;
         }
         if (eligible % stride == 0) {
@@ -351,7 +433,7 @@ SeparationResult SeparationEngine::separate(
             if (labels[i] < 0) {
                 continue;
             }
-            if (is_substrate(color_at(i), options)) {
+            if (is_substrate_at(i)) {
                 sorted_counts[static_cast<size_t>(labels[i])] -= 1;
                 labels[i] = -1;
             }

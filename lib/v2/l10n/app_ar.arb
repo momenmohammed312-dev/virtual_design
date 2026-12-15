@@ -247,5 +247,8 @@
   "cleanupSizeMm": "المقاس بالمليمتر",
   "cleanupApply": "تطبيق على الشبلونة",
   "cleanupDone": "تم التنضيف",
+  "bgRemoveLabel": "عزل الخلفية",
+  "bgRemoveHint": "الخلفية المتصلة بالحواف تُحذف وتُترك الرسمة فقط.",
+  "bgToleranceLabel": "سماحية الخلفية",
   "dismiss": "إغلاق"
 }

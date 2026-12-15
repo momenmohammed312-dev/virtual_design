@@ -87,6 +87,28 @@ void main() {
       expect(result.bytes[4], 255);
     });
 
+    test('background tolerance empties corner-coloured pixels', () {
+      final pixels = _rgba(<(int, int, int, int)>[
+        (255, 255, 255, 255),
+        (210, 210, 210, 255),
+        (255, 255, 255, 255),
+      ]);
+      // Control: the mid-gray pixel is ink at threshold 90 without bg.
+      final withoutBg = applyInkThresholdPreview(pixels, 3, 1, 90);
+      expect(withoutBg.bytes[4], 26);
+
+      // Both corners are white, so the gray pixel (distance ~78 in RGB,
+      // within 40*2.2) is emptied by the background tolerance.
+      final withBg = applyInkThresholdPreview(
+        pixels,
+        3,
+        1,
+        90,
+        bgTolerance: 40,
+      );
+      expect(withBg.bytes[4], 255);
+    });
+
     test('wide previews are sampled at stride 2', () {
       final pixels = List<(int, int, int, int)>.filled(
         1000,

@@ -249,7 +249,8 @@ PP_API PPStatus PP_CALL pp_project_import(PPProjectHandle project,
  * 1..16, palette upper bound), `threshold` (integer 0..100, an L* cutoff
  * for a single ink plate; requires `colors` == 1), and `invert` (boolean;
  * near-black becomes substrate for light-on-dark artwork, and the
- * threshold comparison flips). Unknown keys or out-of-range values are
+ * threshold comparison flips), and `bg_tolerance` (integer 0..100; corner-seeded
+ * background isolation flood fill). Unknown keys or out-of-range values are
  * rejected with PP_ERR_INVALID_ARG. Cancellation is
  * cooperative; the job handle is owned by the project. On success the
  * previous plates are replaced.

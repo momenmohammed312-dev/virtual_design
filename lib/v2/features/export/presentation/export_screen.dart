@@ -13,8 +13,10 @@ import '../../artwork/application/artwork_notifier.dart';
 import '../../job_setup/application/job_setup_notifier.dart';
 import '../../job_setup/domain/job_setup.dart' as job_domain;
 import '../../job_setup/presentation/widgets/step_rail.dart';
+import '../../plates/application/plate_repository.dart';
 import '../../plates/application/plates_notifier.dart';
 import '../../plates/domain/plate.dart';
+import '../../plates/domain/plate_composite.dart';
 import '../../plates/presentation/film_preview.dart';
 import '../application/export_notifier.dart';
 import '../application/export_path_picker.dart';
@@ -736,8 +738,9 @@ class _ErrorBanner extends StatelessWidget {
   }
 }
 
-/// Film page preview with the source artwork decoded into the placement
-/// rectangle, so the page shows the design instead of an empty box.
+/// Film page preview with the enabled plates composited into the placement
+/// rectangle, so the page shows what will actually print (ink only, no
+/// source background).
 class _FilmPagePreviewWithArtwork extends ConsumerStatefulWidget {
   const _FilmPagePreviewWithArtwork({required this.scene});
 
@@ -751,7 +754,7 @@ class _FilmPagePreviewWithArtwork extends ConsumerStatefulWidget {
 class _FilmPagePreviewWithArtworkState
     extends ConsumerState<_FilmPagePreviewWithArtwork> {
   ui.Image? _image;
-  Uint8List? _seenRgba;
+  String? _seenKey;
   int _generation = 0;
 
   @override
@@ -760,13 +763,23 @@ class _FilmPagePreviewWithArtworkState
     super.dispose();
   }
 
-  Future<void> _decode(Uint8List rgba, int width, int height) async {
+  Future<void> _decodeComposite(List<Plate> enabled) async {
     final generation = ++_generation;
     final previous = _image;
     try {
-      final image = await decodePlateProxy(
-        PlateProxy(width: width, height: height, rgbaBytes: rgba),
-      );
+      final repository = ref.read(plateRepositoryProvider);
+      final proxies = <PlateProxy>[];
+      for (final plate in enabled) {
+        try {
+          proxies.add(await repository.readProxy(plate.id));
+        } on Object {
+          // Skip an unreadable plate; the rest still composite.
+        }
+      }
+      if (!mounted || generation != _generation) {
+        return;
+      }
+      final image = await decodePlateProxy(compositePlateProxies(proxies));
       if (!mounted || generation != _generation) {
         image.dispose();
         return;
@@ -778,21 +791,24 @@ class _FilmPagePreviewWithArtworkState
         );
       }
     } on Object {
-      // Geometry-only preview remains valid without the artwork image.
+      // Geometry-only preview remains valid without the composite.
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final artwork = ref.watch(artworkProvider).value;
-    final rgba = artwork?.rgbaBytes;
-    if (!identical(rgba, _seenRgba)) {
-      _seenRgba = rgba;
-      if (rgba == null) {
+    final platesState = ref.watch(platesProvider);
+    final enabled =
+        platesState.plates.where((plate) => plate.enabled).toList();
+    final key =
+        '${enabled.map((plate) => plate.id).join(',')}|${platesState.plates.length}|${identityHashCode(platesState)}';
+    if (key != _seenKey) {
+      _seenKey = key;
+      if (enabled.isEmpty) {
         _image = null;
       } else {
         WidgetsBinding.instance.addPostFrameCallback(
-          (_) => _decode(rgba, artwork!.previewWidth, artwork.previewHeight),
+          (_) => _decodeComposite(enabled),
         );
       }
     }

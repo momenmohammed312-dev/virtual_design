@@ -84,6 +84,15 @@ void main() {
           )
           .timeout(const Duration(seconds: 30));
       expect(inverted, hasLength(1));
+
+      final isolated = await repo
+          .separate(
+            paletteFile.path,
+            colors: 2,
+            bgTolerance: 30,
+          )
+          .timeout(const Duration(seconds: 30));
+      expect(isolated.length, lessThanOrEqualTo(2));
     });
 
     test('executes a typed command and undoes it with the same mask hash',

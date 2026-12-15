@@ -177,15 +177,17 @@ class _SeparationScreenState extends ConsumerState<SeparationScreen> {
         colors: state.colors,
         threshold: state.threshold ?? 90,
         invert: state.invert ?? false,
+        bgTolerance: state.bgTolerance,
         busy: state.busy,
         previewRgba: artworkPreview?.rgbaBytes,
         previewWidth: artworkPreview?.previewWidth,
         previewHeight: artworkPreview?.previewHeight,
-        onChanged: (colors, threshold, invert) =>
+        onChanged: (colors, threshold, invert, bgTolerance) =>
             ref.read(platesProvider.notifier).setColorCount(
                   colors,
                   threshold: threshold,
                   invert: invert,
+                  bgTolerance: bgTolerance,
                 ),
       ),
       const SizedBox(height: 16),
@@ -1170,6 +1172,7 @@ class _SeparationColorsCard extends StatefulWidget {
     required this.colors,
     required this.threshold,
     required this.invert,
+    required this.bgTolerance,
     required this.busy,
     required this.previewRgba,
     required this.previewWidth,
@@ -1186,6 +1189,9 @@ class _SeparationColorsCard extends StatefulWidget {
   /// True when the dark background counts as substrate (light-on-dark art).
   final bool invert;
 
+  /// Corner-seeded background isolation tolerance; null = off.
+  final double? bgTolerance;
+
   final bool busy;
 
   /// Artwork proxy pixels for the live threshold preview (null = none).
@@ -1193,7 +1199,8 @@ class _SeparationColorsCard extends StatefulWidget {
   final int? previewWidth;
   final int? previewHeight;
 
-  final void Function(int? colors, int? threshold, bool invert) onChanged;
+  final void Function(int? colors, int? threshold, bool invert, double? bgTolerance)
+      onChanged;
 
   @override
   State<_SeparationColorsCard> createState() => _SeparationColorsCardState();
@@ -1201,12 +1208,14 @@ class _SeparationColorsCard extends StatefulWidget {
 
 class _SeparationColorsCardState extends State<_SeparationColorsCard> {
   late double _threshold;
+  late double _bgTol;
   PlateProxy? _previewProxy;
 
   @override
   void initState() {
     super.initState();
     _threshold = widget.threshold.toDouble();
+    _bgTol = widget.bgTolerance ?? 25;
     if (widget.colors == 1) {
       _refreshPreview();
     }
@@ -1218,9 +1227,14 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
     if (oldWidget.threshold != widget.threshold) {
       _threshold = widget.threshold.toDouble();
     }
+    if (widget.bgTolerance != null &&
+        oldWidget.bgTolerance != widget.bgTolerance) {
+      _bgTol = widget.bgTolerance!;
+    }
     if (widget.colors == 1 &&
         (oldWidget.colors != 1 ||
             oldWidget.invert != widget.invert ||
+            oldWidget.bgTolerance != widget.bgTolerance ||
             !identical(oldWidget.previewRgba, widget.previewRgba))) {
       _refreshPreview();
     }
@@ -1240,6 +1254,7 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
       height,
       _threshold.round(),
       invert: widget.invert,
+      bgTolerance: widget.bgTolerance,
     );
     _previewProxy = PlateProxy(
       width: result.width,
@@ -1306,6 +1321,7 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
                               value,
                               value == 1 ? _threshold.round() : null,
                               widget.invert,
+                              widget.bgTolerance,
                             ),
                   ),
               ],
@@ -1321,8 +1337,53 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
                         widget.colors,
                         widget.colors == 1 ? _threshold.round() : null,
                         value,
+                        widget.bgTolerance,
                       ),
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.bgRemoveLabel),
+              subtitle: Text(l10n.bgRemoveHint),
+              value: widget.bgTolerance != null,
+              onChanged: widget.busy
+                  ? null
+                  : (value) => widget.onChanged(
+                        widget.colors,
+                        widget.colors == 1 ? _threshold.round() : null,
+                        widget.invert,
+                        value ? _bgTol : null,
+                      ),
+            ),
+            if (widget.bgTolerance != null) ...[
+              Row(
+                children: [
+                  Expanded(child: Text(l10n.bgToleranceLabel)),
+                  Text(
+                    '${_bgTol.round()}',
+                    style: theme.textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+              Slider(
+                value: _bgTol,
+                min: 5,
+                max: 60,
+                divisions: 55,
+                label: '${_bgTol.round()}',
+                onChanged: widget.busy
+                    ? null
+                    : (value) => setState(() => _bgTol = value),
+                onChangeEnd: widget.busy
+                    ? null
+                    : (value) => widget.onChanged(
+                          widget.colors,
+                          widget.colors == 1 ? _threshold.round() : null,
+                          widget.invert,
+                          value,
+                        ),
+              ),
+            ],
             if (widget.colors == 1) ...[
               const SizedBox(height: 16),
               Row(
@@ -1344,8 +1405,12 @@ class _SeparationColorsCardState extends State<_SeparationColorsCard> {
                 onChanged: widget.busy ? null : _onSliderChanged,
                 onChangeEnd: widget.busy
                     ? null
-                    : (value) =>
-                        widget.onChanged(1, value.round(), widget.invert),
+                    : (value) => widget.onChanged(
+                          1,
+                          value.round(),
+                          widget.invert,
+                          widget.bgTolerance,
+                        ),
               ),
               if (_previewProxy != null) ...[
                 const SizedBox(height: 8),

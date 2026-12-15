@@ -526,6 +526,28 @@ int main(int argc, char** argv) {
     check(plate_count == count_before_reseparate,
           "inverted undos restored the previous plate count");
 
+    // Background isolation (corner flood): executor command + undo.
+    const uint32_t count_before_bg = plate_count;
+    check_status(pp_project_execute_command(
+                     project,
+                     "{\"name\":\"set_color_count\",\"colors\":2,"
+                     "\"bg_tolerance\":30}",
+                     result_buf, sizeof(result_buf)),
+                 PP_OK, "execute_command reseparates with bg_tolerance");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after bg command");
+    check(plate_count <= 2, "bg command stays within the colors cap");
+    check_status(pp_project_command_undo(project, result_buf,
+                                         sizeof(result_buf)),
+                 PP_OK, "undo bg reseparation");
+    check_status(pp_project_plate_count(project, &plate_count), PP_OK,
+                 "plate count after bg undo");
+    check(plate_count == count_before_bg,
+          "bg undo restored the previous plate count");
+    check_status(pp_project_separate(project, "{\"bg_tolerance\":500}",
+                                     nullptr, nullptr, &job),
+                 PP_ERR_INVALID_ARG, "bg_tolerance above 100 rejected");
+
     // Mask cleanup commands: despeckle + morph with snapshot undo.
     check_status(pp_project_mask_hash(project, 0, hash_buf, sizeof(hash_buf)),
                  PP_OK, "mask hash before cleanup commands");
@@ -716,6 +738,26 @@ int main(int argc, char** argv) {
     check_status(pp_project_export_pdf(project, pdf_path_utf8.c_str(), "{}",
                                        nullptr, nullptr, &job),
                  PP_OK, "pp_project_export_pdf rewrites the default film");
+
+    // C5 dimension contract: target ink width + re-measure tolerance.
+    check_status(pp_project_export_pdf(project, pdf_path_utf8.c_str(),
+                                       "{\"target_width_mm\":40}", nullptr,
+                                       nullptr, &job),
+                 PP_OK, "pp_project_export_pdf accepts a target width");
+    check(std::filesystem::exists(pdf_path),
+          "target-width export wrote the film file");
+    check_status(pp_project_export_pdf(project, pdf_path_utf8.c_str(),
+                                       "{\"target_width_mm\":5000}", nullptr,
+                                       nullptr, &job),
+                 PP_ERR_INVALID_ARG,
+                 "target width above the page limit is rejected");
+    check_status(pp_project_export_pdf(
+                     project, pdf_path_utf8.c_str(),
+                     "{\"page_width_mm\":210,\"page_height_mm\":297,"
+                     "\"target_width_mm\":250}",
+                     nullptr, nullptr, &job),
+                 PP_ERR_INVALID_ARG,
+                 "target width exceeding the printable area is rejected");
     check_status(pp_project_plate_proxy(project, plate_count, &plate_proxy),
                  PP_ERR_INVALID_ARG,
                  "pp_project_plate_proxy rejects an out-of-range plate_id");

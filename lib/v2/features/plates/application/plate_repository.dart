@@ -12,7 +12,9 @@ abstract interface class PlateRepository {
   ///
   /// [colors] caps the palette (1..16; null = engine default),
   /// [threshold] (0..100, L* cutoff) applies only with `colors` == 1, and
-  /// [invert] treats the dark background as substrate (light-on-dark art).
+  /// [invert] treats the dark background as substrate (light-on-dark art),
+  /// and [bgTolerance] isolates the corner-connected background within a
+  /// Lab distance.
   /// [onProgress] is invoked on the main isolate while native work runs.
   /// Throws [PlateCancelled] when [cancelSeparation] stops the job.
   Future<List<Plate>> separate(
@@ -21,6 +23,7 @@ abstract interface class PlateRepository {
     int? colors,
     int? threshold,
     bool? invert,
+    double? bgTolerance,
   });
 
   /// Returns the display-only RGBA8 proxy of [plateId].

@@ -197,6 +197,9 @@ struct ExportSpec {
     bool actual_size = false;
     /** Source pixels-per-inch for actual-size placement; 0 = print.dpi. */
     uint32_t source_dpi = 0;
+    /** Target ink width in mm (C5); placement derives from it when set. */
+    bool has_target_width = false;
+    double target_width_mm = 0.0;
 };
 
 enum class SpecValueType { null_value, boolean, number, text };
@@ -640,6 +643,19 @@ PPStatus parse_export_spec(const char* spec_json, ExportSpec& spec) {
         spec.actual_size = placement_value->text == "actual_size";
     }
 
+    const SpecValue* target_value = find_spec_field(fields, "target_width_mm");
+    if (target_value != nullptr) {
+        if (target_value->type != SpecValueType::number ||
+            !std::isfinite(target_value->number) ||
+            target_value->number <= 0.0 ||
+            target_value->number > pp::kMaxPageDimensionMm) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "pp_project_export_pdf: target_width_mm must be in (0, 2000]");
+        }
+        spec.has_target_width = true;
+        spec.target_width_mm = target_value->number;
+    }
+
     const SpecValue* job_id_value = find_spec_field(fields, "job_id");
     if (job_id_value != nullptr) {
         if (job_id_value->type != SpecValueType::text ||
@@ -668,6 +684,8 @@ struct SeparateParams {
     uint32_t threshold = 0;
     bool has_invert = false;
     bool invert = false;
+    bool has_bg_tolerance = false;
+    uint32_t bg_tolerance = 0;
 };
 
 PPStatus parse_separate_params(const char* params_json, SeparateParams& params) {
@@ -712,6 +730,15 @@ PPStatus parse_separate_params(const char* params_json, SeparateParams& params) 
             }
             params.has_threshold = true;
             params.threshold = threshold;
+        } else if (key == "bg_tolerance") {
+            uint32_t tolerance = 0;
+            if (!spec_value_as_uint32(value, 0, 100, tolerance)) {
+                return pp::fail(
+                    PP_ERR_INVALID_ARG,
+                    "pp_project_separate: bg_tolerance must be an integer in [0, 100]");
+            }
+            params.has_bg_tolerance = true;
+            params.bg_tolerance = tolerance;
         } else if (key == "invert") {
             if (value.type != SpecValueType::boolean) {
                 return pp::fail(
@@ -736,6 +763,98 @@ PPStatus parse_separate_params(const char* params_json, SeparateParams& params) 
 }
 
 /**
+ * Corner-seeded background mask for the threshold path: border flood fill
+ * within [tolerance] Lab distance of the visible corner colour. Empty
+ * when tolerance is 0 or no corner is visible.
+ */
+std::vector<uint8_t> compute_corner_bg_mask(const pp::LabImage& lab,
+                                            const std::vector<uint8_t>& alpha,
+                                            double tolerance) {
+    std::vector<uint8_t> mask;
+    const size_t pixel_count = static_cast<size_t>(lab.width) * lab.height;
+    if (tolerance <= 0.0 || lab.width == 0 || lab.height == 0) {
+        return mask;
+    }
+    const auto color_at = [&](size_t index) {
+        const float* pixel = lab.pixels.data() + index * 3U;
+        return pp::LabColor{pixel[0], pixel[1], pixel[2]};
+    };
+    const auto visible = [&](size_t index) {
+        return alpha.empty() || alpha[index] != 0;
+    };
+    double sum_l = 0.0;
+    double sum_a = 0.0;
+    double sum_b = 0.0;
+    uint32_t corner_count = 0;
+    const size_t corner_indexes[4] = {
+        0,
+        static_cast<size_t>(lab.width - 1),
+        static_cast<size_t>(lab.height - 1) * lab.width,
+        pixel_count - 1,
+    };
+    for (const size_t corner : corner_indexes) {
+        if (visible(corner)) {
+            const pp::LabColor color = color_at(corner);
+            sum_l += color.l;
+            sum_a += color.a;
+            sum_b += color.b;
+            ++corner_count;
+        }
+    }
+    if (corner_count == 0) {
+        return mask;
+    }
+    const pp::LabColor average{
+        static_cast<float>(sum_l / corner_count),
+        static_cast<float>(sum_a / corner_count),
+        static_cast<float>(sum_b / corner_count),
+    };
+    const auto within_tolerance = [&](size_t index) {
+        const pp::LabColor color = color_at(index);
+        const double dl = color.l - average.l;
+        const double da = color.a - average.a;
+        const double db = color.b - average.b;
+        return std::sqrt(dl * dl + da * da + db * db) <= tolerance;
+    };
+    mask.assign(pixel_count, 0);
+    std::vector<size_t> stack;
+    const auto try_seed = [&](size_t index) {
+        if (!mask[index] && visible(index) && within_tolerance(index)) {
+            mask[index] = 1;
+            stack.push_back(index);
+        }
+    };
+    for (uint32_t x = 0; x < lab.width; ++x) {
+        try_seed(x);
+        try_seed(static_cast<size_t>(lab.height - 1) * lab.width + x);
+    }
+    for (uint32_t y = 0; y < lab.height; ++y) {
+        try_seed(static_cast<size_t>(y) * lab.width);
+        try_seed(static_cast<size_t>(y) * lab.width + (lab.width - 1));
+    }
+    while (!stack.empty()) {
+        const size_t index = stack.back();
+        stack.pop_back();
+        const uint32_t x = static_cast<uint32_t>(index % lab.width);
+        const uint32_t y = static_cast<uint32_t>(index / lab.width);
+        const size_t neighbors[4] = {
+            y > 0 ? index - lab.width : pixel_count,
+            y + 1 < lab.height ? index + lab.width : pixel_count,
+            x > 0 ? index - 1 : pixel_count,
+            x + 1 < lab.width ? index + 1 : pixel_count,
+        };
+        for (const size_t neighbor : neighbors) {
+            if (neighbor < pixel_count && !mask[neighbor] &&
+                visible(neighbor) && within_tolerance(neighbor)) {
+                mask[neighbor] = 1;
+                stack.push_back(neighbor);
+            }
+        }
+    }
+    return mask;
+}
+
+/**
  * Single-plate threshold separation (Image Trace "Black and White" mode,
  * RESEARCH-004 D-02): ink where the pixel is visible and its L* is at or
  * below [threshold_l_star] (or at/above it when [invert]); the plate centre
@@ -749,7 +868,8 @@ PPStatus parse_separate_params(const char* params_json, SeparateParams& params) 
 pp::SeparationResult build_threshold_result(const pp::LabImage& lab,
                                              const std::vector<uint8_t>& alpha,
                                              uint32_t threshold_l_star,
-                                             bool invert) {
+                                             bool invert,
+                                             const std::vector<uint8_t>* bg_mask) {
     pp::SeparationResult result;
     result.width = lab.width;
     result.height = lab.height;
@@ -837,6 +957,13 @@ pp::SeparationResult build_threshold_result(const pp::LabImage& lab,
     double sum_a = 0.0;
     double sum_b = 0.0;
     uint64_t ink_pixels = 0;
+    if (bg_mask != nullptr && bg_mask->size() == pixel_count) {
+        for (size_t i = 0; i < pixel_count; ++i) {
+            if ((*bg_mask)[i] != 0) {
+                ink_mask[i] = 0;
+            }
+        }
+    }
     for (size_t i = 0; i < pixel_count; ++i) {
         if (ink_mask[i] != 255) {
             continue;
@@ -939,16 +1066,25 @@ PPStatus run_separation(PPProject_T& project, const SeparateParams& params,
     }
 
     report_progress(cb, job, 0.35F, kStageSeparateCluster, user_data);
+    std::vector<uint8_t> bg_mask;
+    if (params.has_bg_tolerance && params.bg_tolerance > 0) {
+        bg_mask = compute_corner_bg_mask(
+            lab, alpha, static_cast<double>(params.bg_tolerance));
+    }
     pp::SeparationResult result;
     if (params.has_threshold) {
         result = build_threshold_result(lab, alpha, params.threshold,
-                                        params.invert);
+                                        params.invert,
+                                        bg_mask.empty() ? nullptr : &bg_mask);
     } else {
         pp::SeparationOptions options;
         if (params.has_colors) {
             options.max_colors = params.colors;
         }
         options.invert_substrate = params.invert;
+        if (params.has_bg_tolerance) {
+            options.bg_tolerance = static_cast<double>(params.bg_tolerance);
+        }
         result = pp::SeparationEngine::separate(lab, alpha, options);
     }
     job.progress.store(0.7F, std::memory_order_relaxed);
@@ -1002,6 +1138,8 @@ PPStatus run_separation(PPProject_T& project, const SeparateParams& params,
     project.sep_has_threshold = params.has_threshold;
     project.sep_threshold = params.threshold;
     project.sep_invert = params.invert;
+    project.sep_bg_tolerance =
+        params.has_bg_tolerance ? static_cast<double>(params.bg_tolerance) : 0.0;
     job.progress.store(1.0F, std::memory_order_relaxed);
     report_progress(cb, job, 1.0F, kStageDone, user_data);
     return PP_OK;
@@ -1022,6 +1160,7 @@ PPStatus run_reseparate_command(
     const bool is_threshold = name == "set_threshold";
     for (const auto& entry : fields) {
         const bool allowed = entry.first == "name" || entry.first == "invert" ||
+                             entry.first == "bg_tolerance" ||
                              (is_threshold ? entry.first == "threshold"
                                            : entry.first == "colors");
         if (!allowed) {
@@ -1064,6 +1203,17 @@ PPStatus run_reseparate_command(
         next.invert = invert_value->boolean;
     }
 
+    const SpecValue* bg_value = find_spec_field(fields, "bg_tolerance");
+    if (bg_value != nullptr) {
+        uint32_t tolerance = 0;
+        if (!spec_value_as_uint32(*bg_value, 0, 100, tolerance)) {
+            return pp::fail(PP_ERR_INVALID_ARG,
+                            "command: bg_tolerance must be an integer in [0, 100]");
+        }
+        next.has_bg_tolerance = true;
+        next.bg_tolerance = tolerance;
+    }
+
     if (!project.image || project.image->empty()) {
         return pp::fail(PP_ERR_INVALID_ARG, "command: no image imported");
     }
@@ -1073,16 +1223,25 @@ PPStatus run_reseparate_command(
                          next.has_threshold != project.sep_has_threshold ||
                          (next.has_threshold &&
                           next.threshold != project.sep_threshold) ||
-                         next.invert != project.sep_invert;
+                         next.invert != project.sep_invert ||
+                         (next.has_bg_tolerance
+                              ? static_cast<double>(next.bg_tolerance)
+                              : 0.0) != project.sep_bg_tolerance;
     const std::string invert_suffix = project.sep_invert ? ",\"invert\":true" : "";
+    const std::string bg_suffix =
+        project.sep_bg_tolerance > 0.0
+            ? ",\"bg_tolerance\":" +
+                  std::to_string(static_cast<uint32_t>(project.sep_bg_tolerance))
+            : "";
     std::string inverse;
     if (project.sep_has_threshold) {
         inverse = "{\"name\":\"set_threshold\",\"threshold\":" +
-                  std::to_string(project.sep_threshold) + invert_suffix + "}";
+                  std::to_string(project.sep_threshold) + invert_suffix +
+                  bg_suffix + "}";
     } else {
         inverse = "{\"name\":\"set_color_count\",\"colors\":" +
                   std::to_string(project.sep_has_colors ? project.sep_colors : 0U) +
-                  invert_suffix + "}";
+                  invert_suffix + bg_suffix + "}";
     }
 
     PPJob_T& job = project.job;
@@ -1108,6 +1267,8 @@ PPStatus run_reseparate_command(
                                      : -1) +
                   ",\"invert\":" +
                   std::string(project.sep_invert ? "true" : "false") +
+                  ",\"bg_tolerance\":" +
+                  std::to_string(static_cast<uint32_t>(project.sep_bg_tolerance)) +
                   ",\"mask_hash\":\"" + hash + "\"}";
     return PP_OK;
 }
@@ -1373,6 +1534,7 @@ PPStatus PP_CALL pp_project_import(PPProjectHandle project,
         project->sep_has_threshold = false;
         project->sep_threshold = 0;
         project->sep_invert = false;
+        project->sep_bg_tolerance = 0.0;
 
         job.progress.store(1.0F, std::memory_order_relaxed);
         report_progress(cb, job, 1.0F, kStageDone, user_data);
@@ -1509,31 +1671,6 @@ PPStatus PP_CALL pp_project_export_pdf(PPProjectHandle project,
 
         const pp::PageGeometry page = pp::PrintGeometry::build(spec.print);
 
-        pp::RectMm placement;
-        if (spec.actual_size) {
-            const uint32_t source_dpi =
-                spec.source_dpi != 0 ? spec.source_dpi : spec.print.dpi;
-            const double width_mm =
-                pp::PrintGeometry::px_to_mm(mask_width, source_dpi);
-            const double height_mm =
-                pp::PrintGeometry::px_to_mm(mask_height, source_dpi);
-            if (width_mm > page.printable_width_mm ||
-                height_mm > page.printable_height_mm) {
-                return pp::fail(PP_ERR_INVALID_ARG,
-                                "pp_project_export_pdf: artwork at actual size exceeds the printable area; use placement fit or a larger page");
-            }
-            placement.x_mm =
-                page.printable_x_mm + (page.printable_width_mm - width_mm) / 2.0;
-            placement.y_mm =
-                page.printable_y_mm + (page.printable_height_mm - height_mm) / 2.0;
-            placement.width_mm = width_mm;
-            placement.height_mm = height_mm;
-        } else {
-            placement = pp::PrintGeometry::fit_centered(
-                static_cast<double>(mask_width), static_cast<double>(mask_height),
-                page);
-        }
-
         std::string job_id = spec.job_id;
         if (job_id.empty() && !project->source_path.empty()) {
             try {
@@ -1560,6 +1697,88 @@ PPStatus PP_CALL pp_project_export_pdf(PPProjectHandle project,
             const float progress = 0.05F + plate_span * static_cast<float>(k + 1U);
             job.progress.store(progress, std::memory_order_relaxed);
             report_progress(cb, job, progress, kStageExportPrepare, user_data);
+        }
+
+        pp::RectMm placement;
+        if (spec.has_target_width) {
+            // C5 dimension contract: scale uniformly so the ink bounding box
+            // (union over enabled plates) hits the target width exactly,
+            // then re-measure the placed ink before writing anything.
+            int32_t ink_min_x = static_cast<int32_t>(mask_width);
+            int32_t ink_max_x = -1;
+            int32_t ink_min_y = static_cast<int32_t>(mask_height);
+            int32_t ink_max_y = -1;
+            for (const std::vector<uint8_t>& mask : masks) {
+                for (uint32_t y = 0; y < mask_height; ++y) {
+                    const uint8_t* row =
+                        mask.data() + static_cast<size_t>(y) * mask_width;
+                    for (uint32_t x = 0; x < mask_width; ++x) {
+                        if (row[x] == 255) {
+                            ink_min_x = std::min(ink_min_x, static_cast<int32_t>(x));
+                            ink_max_x = std::max(ink_max_x, static_cast<int32_t>(x));
+                            ink_min_y = std::min(ink_min_y, static_cast<int32_t>(y));
+                            ink_max_y = std::max(ink_max_y, static_cast<int32_t>(y));
+                        }
+                    }
+                }
+            }
+            if (ink_max_x < 0) {
+                return pp::fail(PP_ERR_INVALID_ARG,
+                                "pp_project_export_pdf: no ink in enabled plates");
+            }
+            const uint32_t source_dpi =
+                spec.source_dpi != 0 ? spec.source_dpi : spec.print.dpi;
+            const uint32_t ink_width_px =
+                static_cast<uint32_t>(ink_max_x - ink_min_x + 1);
+            const double ink_width_mm =
+                pp::PrintGeometry::px_to_mm(ink_width_px, source_dpi);
+            const double scale = spec.target_width_mm / ink_width_mm;
+            const double width_mm =
+                pp::PrintGeometry::px_to_mm(mask_width, source_dpi) * scale;
+            const double height_mm =
+                pp::PrintGeometry::px_to_mm(mask_height, source_dpi) * scale;
+            if (width_mm > page.printable_width_mm ||
+                height_mm > page.printable_height_mm) {
+                return pp::fail(PP_ERR_INVALID_ARG,
+                                "pp_project_export_pdf: target width exceeds the printable area; use a larger page");
+            }
+            placement.x_mm =
+                page.printable_x_mm + (page.printable_width_mm - width_mm) / 2.0;
+            placement.y_mm =
+                page.printable_y_mm + (page.printable_height_mm - height_mm) / 2.0;
+            placement.width_mm = width_mm;
+            placement.height_mm = height_mm;
+
+            const double measured_mm = static_cast<double>(ink_width_px) *
+                                       (width_mm / static_cast<double>(mask_width));
+            const double tolerance =
+                std::max(0.05, 25.4 / static_cast<double>(spec.print.dpi));
+            if (std::fabs(measured_mm - spec.target_width_mm) > tolerance) {
+                return pp::fail(PP_ERR_INVALID_ARG,
+                                "pp_project_export_pdf: measured ink width is outside the ±tolerance for the target width");
+            }
+        } else if (spec.actual_size) {
+            const uint32_t source_dpi =
+                spec.source_dpi != 0 ? spec.source_dpi : spec.print.dpi;
+            const double width_mm =
+                pp::PrintGeometry::px_to_mm(mask_width, source_dpi);
+            const double height_mm =
+                pp::PrintGeometry::px_to_mm(mask_height, source_dpi);
+            if (width_mm > page.printable_width_mm ||
+                height_mm > page.printable_height_mm) {
+                return pp::fail(PP_ERR_INVALID_ARG,
+                                "pp_project_export_pdf: artwork at actual size exceeds the printable area; use placement fit or a larger page");
+            }
+            placement.x_mm =
+                page.printable_x_mm + (page.printable_width_mm - width_mm) / 2.0;
+            placement.y_mm =
+                page.printable_y_mm + (page.printable_height_mm - height_mm) / 2.0;
+            placement.width_mm = width_mm;
+            placement.height_mm = height_mm;
+        } else {
+            placement = pp::PrintGeometry::fit_centered(
+                static_cast<double>(mask_width), static_cast<double>(mask_height),
+                page);
         }
 
         std::vector<pp::FilmPlate> plates;

@@ -30,6 +30,12 @@ struct SeparationOptions {
      * one at the opposite end of L*.
      */
     bool invert_substrate = false;
+    /**
+     * Corner-seeded background isolation: when > 0, pixels reachable from
+     * the image border within this Lab distance of the corner colour are
+     * substrate (background isolation), replacing the near-white test.
+     */
+    double bg_tolerance = 0.0;
     /** Near-white test: L* >= white_lightness and chroma <= white_chroma. */
     double white_lightness = 93.0;
     double white_chroma = 6.0;
